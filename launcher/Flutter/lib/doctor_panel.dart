@@ -176,7 +176,7 @@ class _DoctorPanelState extends State<DoctorPanel> {
   Future<void> export() async {
     final path = await channel.invokeMethod<String>('saveDiagnosticBundle', {
       'fileName':
-          'PurpleMagic-Doctor-${DateTime.now().millisecondsSinceEpoch}.zip',
+          'XianRen90-Doctor-${DateTime.now().millisecondsSinceEpoch}.zip',
     });
     if (path == null || path.isEmpty || !mounted) return;
     final result = await widget.model.diagnosticAction('doctorExportBundle', {

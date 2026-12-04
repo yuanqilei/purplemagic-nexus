@@ -23,6 +23,9 @@ launcher/**/obj/
 launcher/**/obj-anticheat/
 launcher/**/bin-anticheat/
 /launcher/Flutter/assets/
+!/launcher/Flutter/assets/
+/launcher/Flutter/assets/*
+!/launcher/Flutter/assets/main_banner2.jpg
 /launcher/Flutter/artifacts/
 !/launcher/Flutter/windows/runner/resources/app_icon.ico
 /docs/architecture/*.visual-check.*

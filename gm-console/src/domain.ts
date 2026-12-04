@@ -369,7 +369,7 @@ export function applyCommand(
         characterId: id,
         title,
         body,
-        sender: "PurpleMagic",
+        sender: "仙人90启动器",
         gold,
         items: structuredClone(items),
         createdAt: now,

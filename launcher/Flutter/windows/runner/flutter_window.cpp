@@ -89,8 +89,8 @@ HRESULT SaveDiagnosticFile(HWND owner, const flutter::EncodableValue* arguments,
   const COMDLG_FILTERSPEC bundle_types[] = {{L"诊断包 (*.zip)", L"*.zip"}};
   dialog->SetFileTypes(1, bundle_types);
   dialog->SetDefaultExtension(L"zip");
-  dialog->SetTitle(L"PurpleMagic — 诊断包另存为");
-  dialog->SetFileName(L"PurpleMagic-Doctor.zip");
+  dialog->SetTitle(L"仙人90启动器 — 诊断包另存为");
+  dialog->SetFileName(L"XianRen90-Doctor.zip");
   const auto* fields = arguments ? std::get_if<flutter::EncodableMap>(arguments) : nullptr;
   if (fields) {
     const auto field = fields->find(flutter::EncodableValue("fileName"));
@@ -126,7 +126,7 @@ HRESULT ChooseDirectory(HWND owner, const flutter::EncodableValue* arguments,
   hr = dialog->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM |
                          FOS_PATHMUSTEXIST | FOS_NOCHANGEDIR);
   if (FAILED(hr)) return hr;
-  dialog->SetTitle(L"PurpleMagic — 选择包含 ImagePacks2 等完整资源的客户端目录");
+  dialog->SetTitle(L"仙人90启动器 — 选择包含 ImagePacks2 等完整资源的客户端目录");
   dialog->SetOkButtonLabel(L"选择此目录");
   const auto* fields = arguments ? std::get_if<flutter::EncodableMap>(arguments) : nullptr;
   if (fields) {
@@ -189,7 +189,7 @@ bool FlutterWindow::OnCreate() {
   tray_icon_.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP | NIF_SHOWTIP;
   tray_icon_.uCallbackMessage = kTrayMessage;
   tray_icon_.hIcon = LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
-  wcscpy_s(tray_icon_.szTip, L"PurpleMagic — 点击恢复登录器");
+  wcscpy_s(tray_icon_.szTip, L"仙人90启动器 — 点击恢复登录器");
   taskbar_created_message_ = RegisterWindowMessage(L"TaskbarCreated");
   if (taskbar_created_message_) {
     // Explorer also needs to notify a launcher started as administrator.

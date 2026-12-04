@@ -187,7 +187,7 @@ export function App() {
       },
     nav = navigation.find((n) => n.id === section)!;
   useEffect(() => {
-    document.title = "PurpleMagic · GM 工作台";
+    document.title = "仙人90启动器 · GM 工作台";
     const onHash = () => { live?.navigate(readSection()); setSection(readSection()); };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -395,11 +395,9 @@ export function App() {
             className="brand"
             onClick={() => go("inventory")}
           >
-            <img className="brand-image" src="./brand/witch.png" alt="" width="36" height="36" />
+            <span className="brand-monogram" aria-hidden="true">仙</span>
             <div>
-              <strong>
-                Purple<span>Magic</span>
-              </strong>
+              <strong>仙人90启动器</strong>
               <small>阿拉德 · GM 工作台</small>
             </div>
           </a>
@@ -732,7 +730,7 @@ export function App() {
               )}
             </div>
             <footer className="page-footer">
-              <span>PurpleMagic</span>
+              <span>仙人90启动器</span>
               <span>外部 GM · 玩家管理工作台</span>
             </footer>
           </main>

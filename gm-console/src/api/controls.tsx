@@ -36,8 +36,8 @@ export function LoginPanel() {
       }}
     >
       <div className="auth-brand">
-        <span className="auth-mark"><img src="./brand/witch.png" alt="" width="56" height="56" /></span>
-        <h1>Purple<span>Magic</span></h1>
+        <span className="auth-mark auth-monogram" aria-hidden="true">仙</span>
+        <h1>仙人90启动器</h1>
         <p>阿拉德 · GM 工作台</p>
       </div>
       <div className="token-field">

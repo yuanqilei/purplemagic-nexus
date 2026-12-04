@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'launcher_controller.dart';
+import 'account_security_panel.dart';
 import 'news_body.dart';
 import 'doctor_panel.dart';
-import 'account_security_panel.dart';
 import 'launcher_account_field.dart';
 export 'launcher_controller.dart';
 
@@ -28,7 +28,7 @@ class LauncherPreview extends StatelessWidget {
   final LauncherController? controller;
   @override
   Widget build(BuildContext context) => MaterialApp(
-    title: 'PurpleMagic',
+    title: '仙人90启动器',
     debugShowCheckedModeBanner: false,
     theme: ThemeData(
       brightness: Brightness.dark,
@@ -115,7 +115,6 @@ class _PreviewHomeState extends State<PreviewHome> {
   int accountTab = 0;
   bool get registering => accountTab == 1;
   bool remember = true, submitting = false, securityBusy = false;
-  int category = 0, featured = 0;
   String error = '', directory = '';
   @override
   void initState() {
@@ -203,16 +202,16 @@ class _PreviewHomeState extends State<PreviewHome> {
           return Stack(
             fit: StackFit.expand,
             children: [
-              Image.asset('assets/background.webp', fit: BoxFit.cover),
+              Image.asset('assets/main_banner2.jpg', fit: BoxFit.cover),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                     colors: [
-                      Color(0x180e0c18),
+                      Color(0x100e0c18),
                       Color(0x000e0c18),
-                      Color(0x99100f1a),
+                      Color(0x77100f1a),
                     ],
                     stops: [0, .50, 1],
                   ),
@@ -224,7 +223,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                     colors: [
                       Color(0x00000000),
                       Color(0x00151222),
-                      Color(0x44110e1c),
+                      Color(0x28110e1c),
                     ],
                     stops: [0, .55, 1],
                   ),
@@ -264,13 +263,17 @@ class _PreviewHomeState extends State<PreviewHome> {
         top: 26,
         child: Row(
           children: [
-            Image.asset(
-              'brand/witch.png',
-              width: 124,
-              height: 77,
-              fit: BoxFit.contain,
+            const Text(
+              '仙人90启动器',
+              style: TextStyle(
+                color: Color(0xfff7f0e8),
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.4,
+                shadows: [Shadow(color: Color(0x88000000), blurRadius: 10)],
+              ),
             ),
-            const SizedBox(width: 21),
+            const SizedBox(width: 20),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
               decoration: BoxDecoration(
@@ -320,13 +323,12 @@ class _PreviewHomeState extends State<PreviewHome> {
           ],
         ),
       ),
-      Positioned(left: 40, bottom: 67, width: 435, child: _announcements()),
       Positioned(right: 42, top: 108, width: 388, child: _loginPanel()),
       const Positioned(
         left: 42,
         bottom: 24,
         child: Text(
-          'PurpleMagic',
+          '仙人90启动器',
           style: TextStyle(
             color: Color(0xffc1b9ce),
             fontSize: 11,
@@ -355,7 +357,7 @@ class _PreviewHomeState extends State<PreviewHome> {
         child: Row(
           children: [
             Text(
-              model.connected ? 'PurpleMagic · 本服账号与更新' : '正在连接核心',
+              model.connected ? '仙人90启动器 · 本服账号与更新' : '正在连接核心',
               style: TextStyle(fontSize: 10, color: Color(0xffb8b0c6)),
             ),
             const SizedBox(width: 16),
@@ -371,227 +373,6 @@ class _PreviewHomeState extends State<PreviewHome> {
     ],
   );
 
-  Widget _announcements() {
-    const titles = ['重返阿拉德\n再启冒险征程', '熟悉的世界\n等待再次相遇', '准备就绪\n开启你的旅程'];
-    return Glass(
-      solid: model.reducedEffects,
-      radius: 22,
-      color: const Color(0x99201928),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            height: 175,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                Image.asset('assets/announcement.webp', fit: BoxFit.cover),
-                const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Color(0xd91a1525),
-                        Color(0x651a1525),
-                        Color(0x221a1525),
-                      ],
-                    ),
-                  ),
-                ),
-                Positioned.fill(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      key: const Key('featured-news'),
-                      onTap: () => _article(
-                        titles[featured].replaceAll('\n', ' · '),
-                        '冒险从这里开始。\n\n选择配套客户端，完成版本检查后即可登录。服务器发布的公告显示在下方列表中。',
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(25, 21, 25, 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'DUNGEON & FIGHTER',
-                              style: TextStyle(
-                                fontSize: 9,
-                                letterSpacing: 3.1,
-                                fontWeight: FontWeight.w700,
-                                color: gold,
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              titles[featured],
-                              style: const TextStyle(
-                                fontSize: 27,
-                                height: 1.33,
-                                fontWeight: FontWeight.w700,
-                                letterSpacing: 1,
-                              ),
-                            ),
-                            const Spacer(),
-                            const Row(
-                              children: [
-                                Text(
-                                  '阿拉德，久别重逢',
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xffded4e6),
-                                  ),
-                                ),
-                                Spacer(),
-                                Icon(
-                                  Icons.arrow_forward_rounded,
-                                  size: 17,
-                                  color: gold,
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  bottom: 17,
-                  left: 195,
-                  child: Row(
-                    children: List.generate(
-                      3,
-                      (i) => Semantics(
-                        label: '公告推荐 ${i + 1}',
-                        button: true,
-                        selected: featured == i,
-                        child: InkWell(
-                          onTap: () => setState(() => featured = i),
-                          child: SizedBox(
-                            width: 24,
-                            height: 22,
-                            child: Center(
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 160),
-                                width: featured == i ? 17 : 5,
-                                height: 4,
-                                decoration: BoxDecoration(
-                                  color: featured == i
-                                      ? gold
-                                      : const Color(0x75d1c8db),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(24, 8, 20, 14),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    for (var i = 0; i < 3; i++)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 20),
-                        child: _tab(
-                          ['综合', '更新', '指南'][i],
-                          category == i,
-                          () => setState(() => category = i),
-                          compact: true,
-                        ),
-                      ),
-                    const Spacer(),
-                    _icon(Icons.add_rounded, '更多公告', _newsCenter, small: true),
-                  ],
-                ),
-                const Divider(height: 1, color: Color(0x18ffffff)),
-                const SizedBox(height: 6),
-                for (final item
-                    in model.news
-                        .where(
-                          (n) =>
-                              category == 0 ||
-                              n['category'] == ['综合', '更新', '指南'][category],
-                        )
-                        .take(3))
-                  _news(
-                    item['category'] as String? ?? '综合',
-                    item['title'] as String? ?? '',
-                    item['date'] as String? ?? '',
-                    item['title'] as String? ?? '',
-                    item['body'] as String? ?? '',
-                    item['format'] == 'markdown',
-                  ),
-                if (model.news
-                    .where(
-                      (n) =>
-                          category == 0 ||
-                          n['category'] == ['综合', '更新', '指南'][category],
-                    )
-                    .isEmpty)
-                  const SizedBox(
-                    height: 93,
-                    child: Center(
-                      child: Text(
-                        '暂无公告',
-                        style: TextStyle(color: muted, fontSize: 12),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _news(
-    String tag,
-    String title,
-    String trailing,
-    String heading,
-    String body,
-    bool markdown,
-  ) => Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: () => _article(heading, body, markdown: markdown),
-      borderRadius: BorderRadius.circular(5),
-      child: SizedBox(
-        height: 31,
-        child: Row(
-          children: [
-            Text('[$tag]', style: const TextStyle(fontSize: 10, color: muted)),
-            const SizedBox(width: 9),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(fontSize: 11, color: Color(0xffe3deeb)),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            Text(
-              trailing,
-              style: TextStyle(
-                fontSize: 9,
-                color: trailing == '置顶' ? gold : muted,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ),
-  );
-
   Widget _loginPanel() => Glass(
     solid: model.reducedEffects,
     child: Padding(
@@ -599,13 +380,16 @@ class _PreviewHomeState extends State<PreviewHome> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Image.asset(
-            'brand/witch.png',
-            width: 108,
-            height: 69,
-            fit: BoxFit.contain,
+          const Text(
+            '仙人90启动器',
+            style: TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 1.2,
+              color: Color(0xffffe6bb),
+            ),
           ),
-          const SizedBox(height: 5),
+          const SizedBox(height: 8),
           const Text(
             '欢迎回到阿拉德',
             style: TextStyle(
@@ -625,7 +409,7 @@ class _PreviewHomeState extends State<PreviewHome> {
             children: [
               Expanded(
                 child: _tab(
-                  '开始游戏',
+                  '账号登录',
                   accountTab == 0,
                   () => _mode(false),
                   compact: true,
@@ -647,19 +431,10 @@ class _PreviewHomeState extends State<PreviewHome> {
                   compact: true,
                 ),
               ),
-              if (model.qqBindingEnabled)
-                Expanded(
-                  child: _tab(
-                    '绑定 QQ',
-                    accountTab == 3,
-                    () => _accountSecurity(false),
-                    compact: true,
-                  ),
-                ),
             ],
           ),
           const SizedBox(height: 15),
-          if (accountTab >= 2)
+          if (accountTab == 2)
             AccountSecurityPanel(
               key: ValueKey(accountTab),
               model: model,
@@ -878,8 +653,8 @@ class _PreviewHomeState extends State<PreviewHome> {
           const SizedBox(height: 15),
           Text(
             model.launcherVersion.isEmpty
-                ? 'PurpleMagic'
-                : 'PurpleMagic  ·  ${model.launcherVersion}',
+                ? '仙人90启动器'
+                : '仙人90启动器  ·  ${model.launcherVersion}',
             style: const TextStyle(
               fontSize: 9,
               color: Color(0xffa59bb4),
@@ -1076,11 +851,11 @@ class _PreviewHomeState extends State<PreviewHome> {
   }
 
   void _accountSecurity(bool changing) {
-    if (submitting || securityBusy || (!changing && !model.qqBindingEnabled)) {
+    if (submitting || securityBusy) {
       return;
     }
     setState(() {
-      accountTab = changing ? 2 : 3;
+      accountTab = 2;
       password.clear();
       confirmation.clear();
       error = '';
@@ -1143,7 +918,7 @@ class _PreviewHomeState extends State<PreviewHome> {
       password.clear();
       confirmation.clear();
       setState(() => submitting = false);
-      if (creating) await _article('注册成功', '账号已创建，请切换到开始游戏并登录。');
+      if (creating) await _article('注册成功', '账号已创建，请切换到账号登录并进入游戏。');
     } catch (failure) {
       if (mounted) {
         setState(

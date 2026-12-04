@@ -7,7 +7,7 @@ import { benefitReward, computeCeraAdjustment } from "../domain";
 import type { ConsoleAPI } from "./console";
 import type { DTO, Pending, Step } from "./model";
 import { segment, ApiError, safeNumber } from "./http";
-const reason = "PurpleMagic 管理操作";
+const reason = "仙人90 GM操作";
 function changed(a: unknown, b: unknown) {
   return !(Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b)));
 }

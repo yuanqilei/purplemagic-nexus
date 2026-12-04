@@ -86,7 +86,7 @@ class _DiagnosticsPanelState extends State<DiagnosticsPanel> {
           .replaceAll(':', '-');
       final path = await const MethodChannel('dnf90.preview/window')
           .invokeMethod<String>('saveDiagnosticBundle', {
-            'fileName': 'PurpleMagic-Doctor-$stamp.zip',
+            'fileName': 'XianRen90-Doctor-$stamp.zip',
           });
       if (path == null || path.isEmpty || !mounted) return;
       final reply = await widget.model.diagnosticAction('diagnosticExport', {
