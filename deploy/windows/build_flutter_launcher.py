@@ -57,10 +57,13 @@ def main():
         git_rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     except Exception:
         git_rev = "unknown"
-    publish = [args.dotnet, "publish", "launcher/Host/Launcher.Host.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:AntiCheat=" + str(args.anticheat).lower(), "-p:LauncherInput=" + str(profile), "-p:SourceRevisionId=" + git_rev, "-o", core]
+    publish = [args.dotnet, "publish", "launcher/Host/Launcher.Host.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:PublishAot=false", "-p:PublishSingleFile=false", "-p:AntiCheat=" + str(args.anticheat).lower(), "-p:LauncherInput=" + str(profile), "-p:SourceRevisionId=" + git_rev, "-o", core]
     if args.runtime_version:
         publish.append("-p:RuntimeFrameworkVersion=" + args.runtime_version)
     run(publish)
+    required_runtime = ("DNF90.Core.exe", "DNF90.Core.dll", "DNF90.Core.deps.json", "DNF90.Core.runtimeconfig.json", "coreclr.dll", "hostfxr.dll", "hostpolicy.dll")
+    if not all((core / name).is_file() for name in required_runtime):
+        raise RuntimeError("Core must be a self-contained multi-file win-x64 publish")
     if subprocess.check_output([str(core / 'DNF90.Core.exe'), '--build-flavor'], text=True).strip() != flavor:
         raise RuntimeError('Compiled core flavor mismatch')
     flutter = args.flutter / "bin/flutter.bat"
@@ -70,7 +73,9 @@ def main():
     run([cmake, "--build", bootstrap, "--config", "Release"])
     target.mkdir(parents=True)
     shutil.copytree(project / "build/windows/x64/runner/Release", target / "app")
-    shutil.copy2(core / "DNF90.Core.exe", target / "app/DNF90.Core.exe")
+    # Keep the managed assemblies and native .NET runtime next to Core.exe;
+    # single-file native extraction would require a writable user TEMP directory.
+    shutil.copytree(core, target / "app", dirs_exist_ok=True, ignore=shutil.ignore_patterns("*.pdb"))
     (target / 'app/build-flavor.json').write_text(json.dumps({'format': 1, 'flavor': flavor}), encoding='utf-8')
     shutil.copy2(bootstrap / "Release/DNF90Launcher.exe", target / "DNF90Launcher.exe")
     crt = sorted((vs / "VC/Redist/MSVC").glob("*/x64/Microsoft.VC143.CRT"))[-1]
