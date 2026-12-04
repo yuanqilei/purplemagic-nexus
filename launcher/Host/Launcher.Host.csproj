@@ -3,7 +3,7 @@
     <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
     <AssemblyName>DNF90.Core</AssemblyName><Version>1.2.0</Version>
     <Product>PurpleMagic</Product><Title>PurpleMagic</Title><Description>PurpleMagic</Description>
-    <PublishAot>true</PublishAot><InvariantGlobalization>false</InvariantGlobalization>
+    <PublishAot>true</PublishAot><SelfContained>true</SelfContained><InvariantGlobalization>false</InvariantGlobalization>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <IlcOptimizationPreference>Size</IlcOptimizationPreference>
     <LauncherInput Condition="'$(LauncherInput)'==''">$(MSBuildThisFileDirectory)..\..\runtime\launcher-input</LauncherInput>

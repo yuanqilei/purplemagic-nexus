@@ -57,7 +57,7 @@ def main():
         git_rev = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     except Exception:
         git_rev = "unknown"
-    publish = [args.dotnet, "publish", "launcher/Host/Launcher.Host.csproj", "-c", "Release", "-r", "win-x64", "-p:AntiCheat=" + str(args.anticheat).lower(), "-p:LauncherInput=" + str(profile), "-p:SourceRevisionId=" + git_rev, "-o", core]
+    publish = [args.dotnet, "publish", "launcher/Host/Launcher.Host.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:AntiCheat=" + str(args.anticheat).lower(), "-p:LauncherInput=" + str(profile), "-p:SourceRevisionId=" + git_rev, "-o", core]
     if args.runtime_version:
         publish.append("-p:RuntimeFrameworkVersion=" + args.runtime_version)
     run(publish)

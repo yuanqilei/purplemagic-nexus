@@ -14,3 +14,5 @@ py deploy/windows/build_flutter_launcher.py --universal --flutter C:/flutter-sdk
 ```
 
 `--runtime-version` 应选用已修补的 .NET 8 版本；构建失败时不要关闭 NuGet 安全审计。产物为完整目录 ZIP 和 APP 更新 ZIP。发布给服主的应是完整目录 ZIP，不是仅含 `app/` 的更新包。发布前验证 ZIP CRC、内部 SHA256SUMS、EXE 的启动行为，并扫描确保不含真实服务器私有配置。
+
+核心 `DNF90.Core.exe` 使用 `dotnet publish -r win-x64 --self-contained true` 与 NativeAOT 发布，玩家无需单独安装 .NET 8 Runtime；发行包仍须保留 `app/` 中随包提供的 Windows 运行库。
