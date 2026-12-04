@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
 const bundle=async(path)=>{const {outputFiles}=await build({entryPoints:[path],bundle:true,platform:'node',format:'esm',write:false});return import('data:text/javascript;base64,'+Buffer.from(outputFiles[0].text).toString('base64'));};
 const {ConsoleAPI}=await bundle('src/api/console.ts');
 const storage=new Map();
@@ -16,6 +20,26 @@ test('delete targets stable ID; only confirmation writes, response loss retains 
 test('draft deletion is local and never deletes the published original',async()=>{
  const a=api();a.patch({news:[{...row,id:'draft-1',published:false,originId:row.id},row]});a.http.fetcher=()=>{throw Error('unexpected write');};
  await a.prepare({kind:'news-delete',id:'draft-1'},selection);await a.confirm();assert.equal(a.state.news.length,1);assert.equal(a.state.news[0].id,row.id);assert.deepEqual(JSON.parse(storage.get('purplemagic-news-drafts-v1')),[]);
+});
+test('hub outage keeps local drafts available but blocks remote announcement writes',async()=>{
+ const a=api();a.meta.hub=undefined;a.meta.hubError='公告与下载源服务需要更新或检查配置';
+ a.http.fetcher=()=>{throw Error('unexpected remote write');};
+ await a.prepare({kind:'news',id:'',title:'离线草稿',body:'正文',published:false},selection);
+ await a.confirm();
+ assert.equal(a.state.news[0].title,'离线草稿');
+ assert.equal(a.state.news[0].published,false);
+ await assert.rejects(a.prepare({kind:'news',id:'',title:'不能发布',body:'正文',published:true},selection),/尚未载入/);
+ await assert.rejects(a.prepare({kind:'sources',download:'https://example.test',gameHost:'example.test',gamePort:7000},selection),/尚未载入/);
+});
+test('hub outage still renders announcement and download-source controls',async()=>{
+ const page=await build({stdin:{contents:'export {Settings} from "./src/pages/Settings"; export {LiveContext} from "./src/api/context";',resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',packages:'external',loader:{'.css':'empty'},write:false});
+ const mod={exports:{}};new Function('require','module','exports',page.outputFiles[0].text)(require,mod,mod.exports);
+ const a=api();a.meta.hub=undefined;a.meta.hubError='公告与下载源服务需要更新或检查配置';
+ const html=renderToStaticMarkup(createElement(mod.exports.LiveContext.Provider,{value:a},createElement(mod.exports.Settings,{state:{...a.state,api:a.meta},request(){}})));
+ assert.match(html,/公告与下载源服务需要更新或检查配置/);
+ assert.match(html,/新建公告/);
+ assert.match(html,/保存草稿/);
+ assert.match(html,/下载源与游戏连接/);
 });
 test('edit preserves metadata and sends just one Markdown entry even with 30 published announcements',async()=>{
  const a=api();a.meta.hub.published.news=Array.from({length:30},()=>row);
@@ -33,7 +57,7 @@ test('paged history query keeps stable IDs, revision and draft; empty final page
 // Server rendering exercises actual React Markdown parsing and URL filtering.
 const source=`import React from 'react';import {renderToStaticMarkup} from 'react-dom/server';import {MarkdownBody,newsURL} from './src/news/MarkdownBody';export {newsURL};export const render=(body,format='markdown')=>renderToStaticMarkup(React.createElement(MarkdownBody,{body,format}));`;
 const {outputFiles}=await build({stdin:{contents:source,resolveDir:process.cwd(),loader:'tsx'},bundle:true,platform:'node',format:'cjs',write:false});
-const {createRequire}=await import('node:module');const require=createRequire(import.meta.url);const module={exports:{}};new Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);const {render,newsURL}=module.exports;
+const module={exports:{}};new Function('require','module','exports',outputFiles[0].text)(require,module,module.exports);const {render,newsURL}=module.exports;
 test('Markdown preview renders tables and emphasis; no raw HTML or executable URLs',()=>{
  const html=render('## 标题\n\n**重点**\n\n| 项目 | 结果 |\n|---|---|\n|公告|完成|\n\n<script>alert(1)</script>\n\n[危险](javascript:alert(1))\n\n![本地](file:///secret)');
  assert.match(html,/<h2>标题<\/h2>/);assert.match(html,/<strong>重点<\/strong>/);assert.match(html,/<table>/);assert.doesNotMatch(html,/<script|javascript:|file:\/\//);

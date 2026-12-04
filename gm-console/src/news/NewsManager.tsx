@@ -28,7 +28,7 @@ export function NewsManager({state,request}: PageProps) {
     const saved=state.news.find(n=>!n.published && n.title===draft.title && n.body===draft.body);
     if (saved && draft.title && !draft.id.startsWith("draft-")) setDraft(saved);
   },[state.news]);
-  function load(offset:number,query=q) { if(live) void live.guard(()=>live.hubNews(offset,query)); else setPage(Math.floor(offset/20)); }
+  function load(offset:number,query=q) { if(live) void live.guard(()=>hub ? live.hubNews(offset,query) : live.hub()); else setPage(Math.floor(offset/20)); }
   function choose(n:News) {setDraft({...n,category:n.category || "综合",date:n.date || "",format:n.format || "text"});setView("edit");}
   const revision=draft.sourceRevision || hub?.newsRevision;
   const publish=(published:boolean)=>request({kind:"news",...draft,published,sourceRevision:revision});
@@ -50,9 +50,9 @@ export function NewsManager({state,request}: PageProps) {
       <div className="news-editor-body">{view==="edit" ? <textarea aria-label="公告正文" rows={16} value={draft.body} onChange={e=>setDraft({...draft,body:e.target.value})} placeholder={draft.format==="markdown" ? "## 更新内容\n\n- 支持 **加粗**、列表、表格、代码和链接":"输入公告内容"}/> : <Suspense fallback={<p className="muted">正在准备预览…</p>}><MarkdownBody body={draft.body || "暂无正文"} format={draft.format}/></Suspense>}</div>
       <div className="news-hint"><span>{draft.format==="markdown" ? "支持标题、列表、表格、引用、代码、链接及图片":"保留原有文字与换行"}</span><small>{new TextEncoder().encode(draft.body).length.toLocaleString()} / 65,536 字节</small></div>
       <div className="news-actions"><div className="button-row">
-        {draft.id && <button type="button" className="danger secondary" onClick={()=>request({kind:"news-delete",id:draft.id,sourceRevision:revision})}><Trash2 size={15}/>删除{draft.published?"公告":"草稿"}</button>}
-        {draft.published && <><button type="button" className="icon-button" title="上移" aria-label="上移公告" onClick={()=>request({kind:"news-move",id:draft.id,direction:"up",sourceRevision:revision})}><ArrowUp size={16}/></button><button type="button" className="icon-button" title="下移" aria-label="下移公告" onClick={()=>request({kind:"news-move",id:draft.id,direction:"down",sourceRevision:revision})}><ArrowDown size={16}/></button></>}
-      </div><div className="button-row"><button className="secondary" disabled={!draft.title.trim()}><Save size={15}/>保存草稿</button><button type="button" className="primary" disabled={!draft.title.trim() || !draft.body.trim() || new TextEncoder().encode(draft.body).length>65536} onClick={()=>publish(true)}><Send size={15}/>发布公告</button></div></div>
+        {draft.id && <button type="button" className="danger secondary" disabled={!!live && !hub && draft.published} onClick={()=>request({kind:"news-delete",id:draft.id,sourceRevision:revision})}><Trash2 size={15}/>删除{draft.published?"公告":"草稿"}</button>}
+        {draft.published && <><button type="button" className="icon-button" title="上移" aria-label="上移公告" disabled={!!live && !hub} onClick={()=>request({kind:"news-move",id:draft.id,direction:"up",sourceRevision:revision})}><ArrowUp size={16}/></button><button type="button" className="icon-button" title="下移" aria-label="下移公告" disabled={!!live && !hub} onClick={()=>request({kind:"news-move",id:draft.id,direction:"down",sourceRevision:revision})}><ArrowDown size={16}/></button></>}
+      </div><div className="button-row"><button className="secondary" disabled={!draft.title.trim()}><Save size={15}/>保存草稿</button><button type="button" className="primary" disabled={!!live && !hub || !draft.title.trim() || !draft.body.trim() || new TextEncoder().encode(draft.body).length>65536} onClick={()=>publish(true)}><Send size={15}/>发布公告</button></div></div>
       <p className="muted news-hint">历史公告保留在后台，登录器同步列表前部的近期公告。</p>
     </form>
   </div>;

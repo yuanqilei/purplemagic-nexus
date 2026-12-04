@@ -48,6 +48,7 @@ function HubSettings({
             className="glass content-panel"
             onSubmit={(e) => {
               e.preventDefault();
+              if (live && !state.api?.hub) return;
               request({
                 kind: "sources",
                 download,
@@ -168,8 +169,8 @@ function HubSettings({
               </Field>
             </div>
             <div className="form-footer">
-              <span>保存来源；游戏连接发布到登录器配置</span>
-              <button className="primary">
+              <span>{live && !state.api?.hub ? "服务恢复后可保存；当前配置暂不可读取" : "保存来源；游戏连接发布到登录器配置"}</span>
+              <button className="primary" disabled={!!live && !state.api?.hub}>
                 <Save size={15} />
                 保存配置
               </button>
@@ -183,12 +184,12 @@ function HubSettings({
             <dl className="detail-list stacked">
               <div>
                 <dt>下载源</dt>
-                <dd>{state.sources.download}</dd>
+                <dd>{live && !state.api?.hub ? "暂不可读取" : state.sources.download}</dd>
               </div>
               <div>
                 <dt>游戏地址</dt>
                 <dd>
-                  {state.sources.gameHost}:{state.sources.gamePort}
+                  {live && !state.api?.hub ? "暂不可读取" : `${state.sources.gameHost}:${state.sources.gamePort}`}
                 </dd>
               </div>
             </dl>
@@ -224,13 +225,10 @@ export function Settings(props: PageProps) {
           }}
         />
       </div>
-      {tab === "pvf" ? (
-        <PVFSettings {...props} />
-      ) : live && !props.state.api?.hub ? (
-        <HubStatus />
-      ) : (
+      {tab === "pvf" ? <PVFSettings {...props} /> : <>
+        {live && !props.state.api?.hub && <HubStatus />}
         <HubSettings {...props} tab={tab} />
-      )}
+      </>}
     </>
   );
 }
