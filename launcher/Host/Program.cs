@@ -2,26 +2,16 @@ using System.Text.Json;
 using ServerS5A3;
 using Dnf90.Launcher;
 using Dnf90.Launcher.Diagnostics;
+using Dnf90.Launcher.Doctor;
 
 if (args.Length > 0 && args[0] == "--diagnostic-observer") { Environment.Exit(await DiagnosticObserver.Run(args)); return; }
 
 Console.InputEncoding = System.Text.Encoding.UTF8;
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-// An operator-provided local sidecar is the deployment trust root, never a network download.
-var launchDirectory = Environment.GetEnvironmentVariable("DNF90_LAUNCH_DIRECTORY");
-var deploymentProfile = Path.Combine(string.IsNullOrWhiteSpace(launchDirectory) ? AppContext.BaseDirectory : Path.GetFullPath(launchDirectory), "PurpleMagic.profile.json");
-SafeFiles.NoLinks(deploymentProfile);
-if (File.Exists(deploymentProfile) && new FileInfo(deploymentProfile).Length > 65536) throw new InvalidDataException("通讯配置文件过大。");
-using var profileStream = File.Exists(deploymentProfile) ? File.OpenRead(deploymentProfile) : typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
+using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
 var profile = JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!;
-if (args.Length == 1 && args[0] == "--deployment-info") {
-    Console.WriteLine(profile.ApiUrl);
-    Console.WriteLine(profile.ExeSha256);
-    Console.WriteLine(profile.PvfSha256);
-    Console.WriteLine(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(profile.UpdatePublicKey))).ToLowerInvariant());
-    return;
-}
+if (args.Length > 0 && args[0] == "--doctor-fix") { Environment.Exit(await DoctorElevatedHelper.Run(args, profile)); return; }
 if (args.Length == 1 && args[0] == "--build-flavor") {
     profile.AntiCheat?.Validate();
 #if !ANTICHEAT
@@ -43,7 +33,7 @@ if (args.Length == 2 && args[0] == "--recover-bundle") { BundleInstaller.Recover
 // parent and sends bounded newline JSON through redirected process pipes.
 var data = args.Length == 2 && args[0] == "--state-directory"
     ? Path.GetFullPath(args[1])
-    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DNF90Launcher" + (LauncherBuild.AntiCheat ? "-anticheat" : ""), "servers", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(profile.ApiUrl + "\n" + profile.UpdatePublicKey))).ToLowerInvariant()[..24]);
+    : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "DNF90Launcher" + (LauncherBuild.AntiCheat ? "-anticheat" : ""));
 SafeFiles.NoLinks(data);
 Directory.CreateDirectory(data);
 using var instance = new FileStream(Path.Combine(data, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
@@ -59,8 +49,15 @@ async Task Dispatch(Request request)
         switch (request.Method)
         {
             case "initialize": break;
-            case "savedLogin":
-                Respond(new(request.Id,true,State:engine.State,SavedLogin:engine.ReadSavedLogin())); return;
+            case "doctorRun":
+                await engine.RunDoctor(request.Args.TryGetProperty("lastFailureStage", out var stage) ? stage.GetString() : null,
+                    request.Args.TryGetProperty("lastFailureCode", out var code) ? code.GetString() : null); break;
+            case "doctorFix":
+                var fix = await engine.FixDoctor(request.Args.Deserialize(WireJson.Default.DoctorFixRequest) ?? throw new InvalidDataException());
+                Respond(new(request.Id, true, State: engine.State, DoctorFix: fix)); return;
+            case "doctorExportBundle":
+                var doctorExport = await engine.ExportDoctor(request.Args.GetProperty("path").GetString()!);
+                Respond(new(request.Id, true, State: engine.State, DiagnosticExport: doctorExport)); return;
             case "health": engine.ReportHealthy(request.Args.GetProperty("path").GetString()!); break;
             case "check": await engine.Check(); break;
             case "autoUpdate":
@@ -69,10 +66,6 @@ async Task Dispatch(Request request)
             case "update": await engine.UpdateContent(); break;
             case "pause": engine.Pause(); break;
             case "preferences": await engine.SavePreferences(request.Args.Deserialize(WireJson.Default.Preferences) ?? throw new InvalidDataException()); break;
-            case "giftCharacters":
-            case "giftRedeem":
-                var giftResult=await engine.Gift(request.Method=="giftCharacters"?"":request.Args.GetProperty("characterId").GetString()!,request.Method=="giftCharacters"?"":request.Args.GetProperty("code").GetString()!);
-                Respond(new(request.Id,true,State:engine.State,AccountResult:giftResult));return;
             case "register": await engine.Register(request.Args.Deserialize(WireJson.Default.Credentials) ?? throw new InvalidDataException()); break;
             case "login": await engine.Login(request.Args.Deserialize(WireJson.Default.Credentials) ?? throw new InvalidDataException()); break;
             case "bindingCode":
@@ -82,21 +75,6 @@ async Task Dispatch(Request request)
             case "diagnosticExport":
                 var export = await engine.ExportDiagnostics(request.Args.GetProperty("sessionId").GetString()!, request.Args.GetProperty("path").GetString()!);
                 Respond(new(request.Id, true, State: engine.State, DiagnosticExport: export)); return;
-            case "diagnosticExportBundle":
-                var bundleExport = await engine.ExportDiagnosticBundle(request.Args.Deserialize(WireJson.Default.ContractBundleExportInput) ?? throw new InvalidDataException());
-                Respond(new(request.Id, true, State: engine.State, DiagnosticExport: bundleExport)); return;
-            case "diagnosticSetIncident":
-                var incidentId = await engine.SetDiagnosticIncident(request.Args.Deserialize(WireJson.Default.ContractIncidentInput) ?? new());
-                Respond(new(request.Id, true, State: engine.State, DiagnosticIncidentId: incidentId)); return;
-            case "diagnosticAssociateCharacter":
-                await engine.AssociateDiagnosticCharacter(request.Args.Deserialize(WireJson.Default.ContractCharacterInput) ?? throw new InvalidDataException());
-                break;
-            case "diagnosticMarkEntry":
-                var entryId = await engine.MarkDiagnosticEntry(request.Args.Deserialize(WireJson.Default.ContractEntryInput) ?? throw new InvalidDataException());
-                Respond(new(request.Id, true, State: engine.State, DiagnosticEntryId: entryId)); return;
-            case "diagnosticReportObservation":
-                var observation = await engine.ReportDiagnosticObservation(request.Args.Deserialize(WireJson.Default.ContractObservationInput) ?? throw new InvalidDataException());
-                Respond(new(request.Id, true, State: engine.State, DiagnosticObservation: observation)); return;
             case "diagnosticElevate": await engine.ElevateDiagnostics(request.Args.GetProperty("sessionId").GetString()!); break;
             case "resetGameConfiguration":
                 var confirmed = request.Args.TryGetProperty("confirmed", out var confirmation) && confirmation.ValueKind == JsonValueKind.True;
@@ -112,13 +90,7 @@ async Task Dispatch(Request request)
     catch (Exception error)
     {
         engine.RecordDiagnosticError(error);
-        var message = error switch {
-            HttpRequestException => "无法连接服务器或证书验证失败。请检查网络和后台配置。",
-            IOException when error is not InvalidDataException => "文件无法读写，请检查目录权限、剩余空间及游戏是否已退出。",
-            InvalidDataException or InvalidOperationException => error.Message,
-            OperationCanceledException => "操作已取消或超时。",
-            _ => "操作未完成，请重试并联系管理员。"
-        };
+        var message = LauncherEngine.FormatUserError(error);
         Respond(new(request.Id, false, message, engine.State, ErrorCode: (error as AccountApiException)?.Code, RetryAfter: (error as AccountApiException)?.RetryAfter ?? 0));
     }
 }
@@ -135,4 +107,3 @@ while (await Console.In.ReadLineAsync() is { } line)
 engine.Pause();
 engine.StopProtectedGames();
 await Task.WhenAll(jobs);
-

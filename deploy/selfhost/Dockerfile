@@ -6,7 +6,7 @@ COPY gm-console/ ./
 RUN npm run build
 
 FROM golang:1.26.5-bookworm AS build
-ENV CGO_ENABLED=0 GOWORK=off GOPROXY=https://goproxy.cn,direct GOSUMDB=off
+ENV CGO_ENABLED=0 GOWORK=off
 WORKDIR /src/gateway
 COPY gateway/go.mod gateway/go.sum ./
 RUN go mod download
@@ -21,6 +21,8 @@ COPY gm/ ./
 RUN go build -mod=readonly -trimpath -ldflags="-s -w" -o /out/GMTool ./cmd/gmtool
 
 FROM debian:bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
+    rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/ /opt/purplemagic/bin/
 COPY --from=console /src/gm-console/dist/ /opt/purplemagic/web/
 USER 10001:10001

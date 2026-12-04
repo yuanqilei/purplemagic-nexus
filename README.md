@@ -102,8 +102,6 @@ Management writes use revision checks, idempotency keys and durable receipts. Ch
 
 The repository ships a [Linux Docker Compose recipe](deploy/selfhost/compose.yaml), multi-stage image and private configuration generator. Supply an existing game server/MariaDB, approved PVF, player profile and certificates, then prepare the service files, build six index categories, initialize additive management tables and start PlayerGateway, GMService and the HTTPS edge.
 
-When the player gateway uses an IP address, its certificate must also include the `DNS:localhost` SAN so nginx can verify its local HTTPS upstream.
-
 ```text
 python3 deploy/selfhost/prepare.py --settings runtime/selfhost-settings.json --output runtime/selfhost
 docker compose --env-file runtime/selfhost/compose.env -f deploy/selfhost/compose.yaml build
@@ -190,7 +188,3 @@ Database checks create disposable MariaDB containers and require Docker. Build t
 PurpleMagic's own project code is licensed under **GNU GPL v3 (`GPL-3.0-only`)**; see [LICENSE](LICENSE). Distribution of covered binaries or modified versions must retain the required notices and provide corresponding source under GPLv3.
 
 Imported code, dependencies and assets retain their original notices and licensing scope. See [licensing details](docs/LICENSING.md), [source provenance](docs/PROVENANCE.md), the [GM notice](gm/NOTICE.md), [current frontend notices](gm-console/THIRD_PARTY_NOTICES.md) and [archived frontend notices](gm-web/THIRD_PARTY_NOTICES.md).
-
-
-### Redemption management (2026-11-21)
-CDK, custom phrases and registration codes share one console section. New codes remain readable in authenticated management lists after reload. Run `--init-management-schema` before upgrading; legacy hashes cannot reconstruct original codes.

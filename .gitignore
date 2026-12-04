@@ -33,8 +33,3 @@ node_modules/
 /gm-console/.npmrc
 
 !/docs/diagnostics/diagnostics-synthetic.log
-
-# 客户端发行文件与运维工具资源（显式放行）
-!/client/
-!/client/**
-!/tools/s5a3-ops/**

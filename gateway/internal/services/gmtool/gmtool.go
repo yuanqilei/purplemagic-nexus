@@ -30,7 +30,6 @@ import (
 	dnfpvf "dnf90.local/gateway/internal/modules/dnf/pvf"
 	dnfrepo "dnf90.local/gateway/internal/modules/dnf/repository"
 	"dnf90.local/gateway/internal/modules/dnf/testbenefits"
-	"dnf90.local/gateway/internal/modules/dnf/logincodes"
 	"dnf90.local/gateway/internal/servicehttp"
 )
 
@@ -107,7 +106,6 @@ type Config struct {
 type Deps struct {
 	Catalog            *RemoteCatalog
 	RegistrationDB     *sql.DB
-	LoginCodes         *logincodes.Store
 	Runtime            *adminapi.Client
 	Benefits           *testbenefits.Store
 	Activities         *onlineevent.Controls

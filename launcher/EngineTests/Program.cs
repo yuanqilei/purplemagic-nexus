@@ -47,9 +47,15 @@ if (args.Length == 1 && args[0] == "--native-plugin-update") {
 }
 
 if (args.Length == 2 && args[0] == "--diagnostic-benchmark") { await DiagnosticBenchmark.Run(args[1]); return; }
-if (args.Length == 1 && args[0] == "--diagnostic-at5t-child") { DiagnosticChecks.MemoryChild(true); return; }
-if (args.Length == 1 && args[0] == "--diagnostic-memory-child") { DiagnosticChecks.MemoryChild(); return; }
-if (args.Length == 1 && args[0] == "--socket-fixture-child") { await ContractDiagnosticsChecks.SocketFixtureChild(); return; }
+if (args.Length == 2 && args[0] == "--doctor-check") {
+    var count = 0;
+    await DoctorTests.Run(Path.GetFullPath(args[1]), (ok, name) => { if (!ok) throw new Exception(name); count++; Console.WriteLine("PASS " + name); });
+    Console.WriteLine("PASS TOTAL " + count + " doctor checks; isolated data only."); return;
+}
+if (args.Length == 1 && args[0] == "--diagnostic-process-child") { DiagnosticChecks.ProcessChild(); return; }
+if (args.Length == 1 && args[0] == "--socket-fixture-child") { await DiagnosticsChecks.SocketFixtureChild(); return; }
+
+if (args is ["--directlink-check", var directRoot]) { Directory.CreateDirectory(directRoot); var count = 0; await DirectLinkChecks.Run(directRoot, (ok, label) => { if (!ok) throw new Exception(label); count++; Console.WriteLine("PASS " + label); }); Console.WriteLine($"{count} directlink checks passed"); return; }
 
 var passed = 0;
 void Check(bool condition, string name) { if (!condition) throw new Exception(name); passed++; Console.WriteLine("PASS " + name); }
@@ -61,7 +67,8 @@ try
     AntiCheatChecks.Policy(temp, Check);
     await DiagnosticChecks.Run(temp, Check);
     await DiagnosticContextChecks.Run(temp, Check);
-    await ContractDiagnosticsChecks.Run(temp, Check);
+    await DiagnosticsChecks.Run(Check);
+    await DoctorTests.Run(temp, Check);
     using var key = RSA.Create(2048);
     var root = new PlayerProfile("https://accounts.example.test", new string('a', 64), key.ExportSubjectPublicKeyInfoPem(), "https://accounts.example.test/old-wpf-settings", "192.0.2.1", 7001, new string('b', 64), new string('c', 64), "");
     await CrashDiagnosticsChecks.Consent(temp, root, Check);
@@ -80,10 +87,9 @@ try
         return JsonSerializer.SerializeToUtf8Bytes(new SignedEnvelope(Convert.ToBase64String(payload), Convert.ToBase64String(key.SignData(payload, HashAlgorithmName.SHA256, padding ?? RSASignaturePadding.Pss))), CoreJson.Default.SignedEnvelope);
     }
     var envelope = Sign(bootstrap);
+    Reject(() => Trust.Verify(Sign(bootstrap with { Profile = root with { DownloadTransportPolicy = "unknown" } }), root), "signed unknown download policy rejected");
     using(var disabledBindingEngine = new LauncherEngine(root,Path.Combine(temp,"binding-build-default"))) {
         Check(!disabledBindingEngine.State.QQBindingEnabled,"open-source build hides binding by default");
-        await RejectAsync(()=>disabledBindingEngine.Gift("", ""),"gift character lookup requires a successful login");
-        await RejectAsync(()=>disabledBindingEngine.Gift("1", "fixture-code"),"gift redemption cannot run without authenticated player identity");
         await RejectAsync(()=>disabledBindingEngine.AccountSecurity("binding-code",new("player","fixture-password","")),"disabled build cannot request a binding code");
     }
     var featureDir=Path.Combine(temp,"binding-feature-build");Directory.CreateDirectory(featureDir);
@@ -91,7 +97,7 @@ try
     using(var disabledBindingEngine = new LauncherEngine(root,featureDir))
         Check(!disabledBindingEngine.State.QQBindingEnabled,"signed profile cannot enable a feature disabled at build time");
     using(var optionalBindingEngine = new LauncherEngine(root with {EnableQQBinding=true},Path.Combine(temp,"binding-optional-build")))
-        Check(!optionalBindingEngine.State.QQBindingEnabled&&!optionalBindingEngine.State.RequireQQBinding,"registration-code build keeps retired QQ binding disabled even when legacy profile enables it");
+        Check(optionalBindingEngine.State.QQBindingEnabled&&!optionalBindingEngine.State.RequireQQBinding,"binding entry is available without mandatory login binding");
 
     foreach (var required in new[] { false, true })
     {
@@ -99,7 +105,7 @@ try
         Directory.CreateDirectory(policyDir);
         File.WriteAllBytes(Path.Combine(policyDir, "bootstrap.json"), Sign(bootstrap with { Profile = root with { RequireQQBinding = required } }));
         using var policyEngine = new LauncherEngine(root with { RequireQQBinding = !required }, policyDir);
-        Check(!policyEngine.State.QQBindingEnabled && !policyEngine.State.RequireQQBinding, "legacy signed QQ policy cannot restore retired binding requirement: " + required);
+        Check(policyEngine.State.RequireQQBinding == required, "verified server binding policy overrides embedded default: " + required);
     }
 
     Check(Trust.Verify(envelope, root).Content!.Files.Length == 2, "own PSS bootstrap and content contract");

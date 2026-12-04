@@ -52,8 +52,6 @@ import { AntiCheatPage } from "./pages/AntiCheat";
 import { ActivitiesPage } from "./pages/Activities";
 import { BenefitsPage } from "./pages/Benefits";
 import { SystemSettings } from "./pages/SystemSettings";
-import { Redemption } from "./pages/Redemption";
-
 import { shouldRefreshOnVisibility } from "./api/http";
 import { Settings } from "./pages/Settings";
 import { ConsoleAPI } from "./api/console";
@@ -119,7 +117,6 @@ const navigation = [
     sub: "维护公告、更新资源地址与游戏连接。",
   },
   { id: "system", label: "系统设置", icon: Settings2, title: "系统设置", sub: "配置 GM 工作台的全局行为。" },
-  { id: "gifts", label: "兑换与注册", icon: KeyRound, title: "兑换与注册管理", sub: "管理 CDK、口令与注册码，查看完整码及使用记录。" },
 ] as const;
 const preferenceKey = "purplemagic-glass-appearance-v1";
 function readPreferences() {
@@ -367,7 +364,7 @@ export function App() {
             pending.command.recipients.includes(c.id),
         )
       : [];
-  const noIdentity = ["query", "accounts", "settings", "system", "benefits", "activities", "anti-cheat", "login-codes", "gifts"].includes(section);
+  const noIdentity = ["query", "accounts", "settings", "system", "benefits", "activities", "anti-cheat"].includes(section);
   if (live && !state.api?.authenticated) {
     return <LiveContext.Provider value={live}>
       <div className="app-shell auth-shell">
@@ -667,7 +664,7 @@ export function App() {
                 <LoginPanel />
               ) : live &&
                 !live.current &&
-                !["query", "accounts", "settings", "system", "quests", "mail", "benefits", "activities", "anti-cheat", "login-codes", "gifts"].includes(section) ? (
+                !["query", "accounts", "settings", "system", "quests", "mail", "benefits", "activities", "anti-cheat"].includes(section) ? (
                 <div className="glass content-panel empty-character-panel">
                   <Empty
                     title="选择一位角色开始管理"
@@ -726,10 +723,6 @@ export function App() {
                     <BenefitsPage {...props} />
                   ) : section === "system" ? (
                     <SystemSettings {...props} />
-                  ) : section === "gifts" ? (
- <Redemption {...props} />
- ) : section === "login-codes" ? (
-                    <Redemption {...props} />
                   ) : section === "gm" ? (
                     <GmPage {...props} />
                   ) : (

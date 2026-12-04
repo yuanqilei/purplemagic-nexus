@@ -7,6 +7,18 @@ namespace ServerS5A3;
 public sealed record PlayerProfile(string ApiUrl, string CertificateSha256, string UpdatePublicKey,
     string SettingsUrl, string GameHost, int BootstrapPort, string ExeSha256, string PvfSha256, string DefaultClientDirectory)
 {
+    private readonly string downloadTransportPolicy = "";
+    public string DownloadTransportPolicy { get => downloadTransportPolicy; init => downloadTransportPolicy = value ?? ""; }
+    public void ValidateDownloadTransportPolicy()
+    {
+        if (DownloadTransportPolicy is not ("" or "direct-or-cloud" or "cloud-only"))
+            throw new InvalidDataException("下载传输策略无效。");
+    }
+    public bool RequiresCloudRedirect(PlayerProfile? published = null)
+    {
+        ValidateDownloadTransportPolicy(); published?.ValidateDownloadTransportPolicy();
+        return DownloadTransportPolicy == "cloud-only" || published?.DownloadTransportPolicy == "cloud-only";
+    }
     public ChannelHistoryCompatibility? ChannelHistory { get; init; }
     public string MinimumLauncherVersion { get; init; } = "";
     public bool EnableQQBinding { get; init; } = false;
@@ -57,11 +69,37 @@ public static class GameContract
     {
         foreach (var (file, expected) in new[] { ("DNF.exe", profile.ExeSha256), ("Script.pvf", profile.PvfSha256) })
         {
-            await using var stream = File.OpenRead(Path.Combine(directory, file));
+            var path = Path.Combine(directory, file);
+            if (!File.Exists(path))
+                throw new InvalidDataException($"缺少核心文件 {file}，可能是客户端路径选择错误，请点击「更改」选择包含完整游戏资源的正确客户端目录或重新检查更新。");
+            await using var stream = File.OpenRead(path);
+            if (stream.Length == 0)
+                throw new InvalidDataException($"核心文件 {file} 为 0 字节，文件未下载完成或已损坏，请重新检查更新；若安全软件有隔离记录，请核对官方文件来源。");
             var actual = Convert.ToHexString(await SHA256.HashDataAsync(stream));
             if (!actual.Equals(expected, StringComparison.OrdinalIgnoreCase) &&
                 !(file == "DNF.exe" && NativeGuildCompatibility.AcceptsDerivative(profile, actual)))
                 throw new InvalidDataException($"{file} 与测试服版本不一致，请选择匹配的客户端目录。");
         }
     }
+}
+
+public static class LaunchErrors
+{
+    public static string Win32(int code) => $"启动失败（Win32 {code}）：" + (code switch {
+        225 => "Windows 安全软件阻止了此文件。请查看保护历史记录，核对官方来源后重新检查更新。",
+        226 => "文件已被 Windows 安全软件移除。请查看隔离记录并从官方来源重新下载。",
+        5 => "没有访问权限。请检查客户端目录权限、文件只读属性及安全软件的拦截记录。",
+        740 => "此程序要求管理员权限。请检查 DNF.exe 的兼容性设置，并按发行说明使用管理员权限启动。",
+        193 => "可执行文件格式无效或系统架构不兼容。请重新下载完整客户端，并确认 Windows 版本符合要求。",
+        32 or 33 => "文件正被其他程序占用。请等待更新或安全软件扫描结束后重试。",
+        112 => "磁盘空间不足。请为客户端和系统临时目录所在磁盘释放空间后重试。",
+        _ => "请核对客户端路径和核心文件，点击「更改」选择完整客户端目录后重新检查更新。"
+    });
+    public static string EarlyExit(uint code) => $"游戏启动后提前退出（错误码 0x{code:X8}）：" + (code switch {
+        0xC0000135 => "缺少运行所需的 DLL。请安装发行说明中的运行库，并检查更新和隔离记录。",
+        0xC000007B => "程序或 DLL 的格式、位数不匹配。请重新检查更新并安装匹配的运行库，勿混用其他客户端的 DLL。",
+        0xC0000005 => "发生内存访问违规。请导出本次诊断包，检查客户端完整性及第三方插件兼容性。",
+        0xC0000142 => "DLL 初始化失败。请检查运行库和安全软件记录，重启 Windows 后重试。",
+        _ => "请检查客户端完整性，并将本次诊断包交给管理员排查。"
+    });
 }

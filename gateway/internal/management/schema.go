@@ -9,7 +9,6 @@ import (
 	"dnf90.local/gateway/internal/modules/dnf/repository"
 	"dnf90.local/gateway/internal/modules/dnf/repository/mysql"
 	"dnf90.local/gateway/internal/modules/dnf/testbenefits"
-	"dnf90.local/gateway/internal/modules/dnf/logincodes"
 )
 
 // InitializeSchema is an explicit installation step. It never migrates game tables.
@@ -40,9 +39,5 @@ func InitializeSchema(ctx context.Context, cfg Config) error {
 	if err = store.EnsureSchema(ctx); err != nil {
 		return errors.New("management benefit schema initialization failed")
 	}
-	codes, err := logincodes.NewStore(registration, cfg.AccountTable)
-	if err != nil { return err }
-	if err = codes.EnsureSchema(ctx); err != nil { return errors.New("registration-code schema initialization failed") }
-	if err = codes.EnsureGiftSchema(ctx); err != nil { return err }
 	return nil
 }

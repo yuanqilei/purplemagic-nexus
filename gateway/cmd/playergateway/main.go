@@ -3,7 +3,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"encoding/json"
@@ -19,14 +18,12 @@ import (
 	"os/signal"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
 
 	"dnf90.local/gateway/internal/management"
 	"dnf90.local/gateway/internal/modules/dnf/adminapi"
-	"dnf90.local/gateway/internal/modules/dnf/logincodes"
 	"dnf90.local/gateway/internal/services/launcherhub"
 )
 
@@ -52,13 +49,6 @@ func handler(c config) http.Handler {
 }
 
 func handlerWithHub(c config, hub *launcherhub.Hub) http.Handler {
-	return handlerWithCodes(c, hub, nil)
-}
-
-type registrationReservation struct { id uint64; account, ip string; store *logincodes.Store }
-type reservationContextKey struct{}
-
-func handlerWithCodes(c config, hub *launcherhub.Hub, codes *logincodes.Store) http.Handler {
 	u, err := url.Parse(c.Upstream)
 	if err != nil {
 		panic(err)
@@ -75,23 +65,6 @@ func handlerWithCodes(c config, hub *launcherhub.Hub, codes *logincodes.Store) h
 		r.Header.Set("X-Player-IP", ip)
 		r.Header.Set("X-Player-Proxy-Key", c.ProxySecret)
 	}
-	proxy.ModifyResponse = func(resp *http.Response) error {
-		reservation, _ := resp.Request.Context().Value(reservationContextKey{}).(*registrationReservation)
-		if reservation == nil { return nil }
-		// The account API reports business failures in HTTP 200 JSON, so only
-		// consume when its explicit {"ok":true} acknowledgement is present.
-		body, readErr := io.ReadAll(io.LimitReader(resp.Body, 64<<10+1))
-		resp.Body = io.NopCloser(io.MultiReader(bytes.NewReader(body), resp.Body))
-		var result struct { OK bool `json:"ok"` }
-		acknowledged := readErr == nil && len(body) <= 64<<10 && json.Unmarshal(body, &result) == nil && result.OK
-		if resp.StatusCode >= 200 && resp.StatusCode < 300 && acknowledged {
-			return reservation.store.Finish(resp.Request.Context(), reservation.id, reservation.account, "player", reservation.ip, true)
-		}
-		if resp.StatusCode >= 400 && resp.StatusCode < 500 || (resp.StatusCode >= 200 && resp.StatusCode < 300 && readErr == nil && len(body) <= 64<<10 && json.Unmarshal(body, &result) == nil && !result.OK) {
-			return reservation.store.Finish(resp.Request.Context(), reservation.id, reservation.account, "player", reservation.ip, false)
-		}
-		return nil
-	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		http.Error(w, "service unavailable", http.StatusBadGateway)
 	}
@@ -105,27 +78,7 @@ func handlerWithCodes(c config, hub *launcherhub.Hub, codes *logincodes.Store) h
 		switch {
 		case hub != nil && (strings.HasPrefix(r.URL.Path, "/launcher/v2/") || strings.HasPrefix(r.URL.Path, "/blobs/")):
 			hub.PublicHandler().ServeHTTP(w, r)
-		case r.Method == "POST" && r.URL.Path == "/api/account/register":
-			if codes == nil { playerError(w,http.StatusServiceUnavailable,"registration_unavailable","注册码服务暂不可用"); return }
-			r.Body = http.MaxBytesReader(w,r.Body,4096)
-			body,err:=io.ReadAll(r.Body); if err!=nil {playerError(w,http.StatusBadRequest,"invalid_request","注册请求无效");return}
-			var payload map[string]json.RawMessage
-			if json.Unmarshal(body,&payload)!=nil {playerError(w,http.StatusBadRequest,"invalid_request","注册请求无效");return}
-			var code,account string
-			if (len(payload["code"])>0 && json.Unmarshal(payload["code"],&code)!=nil) || json.Unmarshal(payload["account"],&account)!=nil {playerError(w,http.StatusBadRequest,"invalid_code","请输入有效注册码");return}
-			ip,_,_:=net.SplitHostPort(r.RemoteAddr)
-			policy,err:=codes.Policy(r.Context());if err!=nil{playerError(w,503,"registration_unavailable","注册策略暂不可用");return}
-if !policy.Required{delete(payload,"code");forwarded,e:=json.Marshal(payload);if e!=nil{playerError(w,400,"invalid_request","注册请求无效");return};r.Body=io.NopCloser(bytes.NewReader(forwarded));r.ContentLength=int64(len(forwarded));r.Header.Set("Content-Length",strconv.Itoa(len(forwarded)));proxy.ServeHTTP(w,r);return}
-id,err:=codes.Reserve(r.Context(),code,account,"player",ip)
-			if err!=nil {
-				if strings.Contains(err.Error(),"注册码") || err.Error()=="账号无效" { playerError(w,http.StatusForbidden,"invalid_code",err.Error()) } else { playerError(w,http.StatusServiceUnavailable,"registration_unavailable","注册码服务暂不可用") }
-				return
-			}
-			delete(payload,"code"); forwarded,err:=json.Marshal(payload); if err!=nil {playerError(w,http.StatusBadRequest,"invalid_request","注册请求无效");return}
-			r.Body=io.NopCloser(bytes.NewReader(forwarded)); r.ContentLength=int64(len(forwarded)); r.Header.Set("Content-Length",strconv.Itoa(len(forwarded)))
-			r=r.WithContext(context.WithValue(r.Context(),reservationContextKey{},&registrationReservation{id:id,account:account,ip:ip,store:codes}))
-			proxy.ServeHTTP(w,r)
-		case r.Method == "POST" && (r.URL.Path == "/api/account/login" || r.URL.Path == "/api/account/password" || r.URL.Path == "/api/account/binding-code" || r.URL.Path == "/api/diagnostics/context"):
+		case r.Method == "POST" && (r.URL.Path == "/api/account/login" || r.URL.Path == "/api/account/register" || r.URL.Path == "/api/account/password" || r.URL.Path == "/api/account/binding-code" || r.URL.Path == "/api/diagnostics/context"):
 			r.Body = http.MaxBytesReader(w, r.Body, 4096)
 			proxy.ServeHTTP(w, r)
 		case r.Method == "GET" && r.URL.Path == "/api/status":
@@ -146,8 +99,6 @@ id,err:=codes.Reserve(r.Context(),code,account,"player",ip)
 		}
 	})
 }
-
-func playerError(w http.ResponseWriter,status int,code,message string) { w.Header().Set("Content-Type","application/json; charset=utf-8"); w.WriteHeader(status); _=json.NewEncoder(w).Encode(map[string]any{"ok":false,"error":code,"message":message}) }
 
 func bootstrap(ctx context.Context, listen, target string) (net.Listener, error) {
 	host, _, err := net.SplitHostPort(listen)
@@ -295,8 +246,7 @@ func runGateway(ctx context.Context, c config) error {
 	tlsConfig := &tls.Config{MinVersion: tls.VersionTLS12, Certificates: []tls.Certificate{certificate}}
 	var servers []*http.Server
 	if c.Listen != "" {
-		var codes *logincodes.Store; if module!=nil { codes=module.LoginCodes }
-		servers = append(servers, &http.Server{Addr: c.Listen, Handler: withPlayerGifts(handlerWithCodes(c, hub, codes), module), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 6 * time.Hour, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192, TLSConfig: tlsConfig})
+		servers = append(servers, &http.Server{Addr: c.Listen, Handler: handlerWithHub(c, hub), ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 15 * time.Second, WriteTimeout: 6 * time.Hour, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192, TLSConfig: tlsConfig})
 	}
 	if c.QQBotListen != "" {
 		host, _, e := net.SplitHostPort(c.QQBotListen)
@@ -369,5 +319,3 @@ func runGateway(ctx context.Context, c config) error {
 		return errors.New("gateway listener stopped")
 	}
 }
-
-func withPlayerGifts(next http.Handler,m *management.Module)http.Handler{return http.HandlerFunc(func(w http.ResponseWriter,r *http.Request){if strings.HasPrefix(r.URL.Path,"/api/gifts/"){if m==nil{http.Error(w,"礼包服务不可用",503);return};m.PublicGiftHandler().ServeHTTP(w,r);return};next.ServeHTTP(w,r)})}

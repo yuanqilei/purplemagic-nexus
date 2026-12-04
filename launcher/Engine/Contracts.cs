@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ServerS5A3;
 using Dnf90.Launcher.Diagnostics;
+using Dnf90.Launcher.Doctor;
 
 namespace Dnf90.Launcher;
 
@@ -27,13 +28,13 @@ public sealed record State(string Phase, string Message, double Progress, long D
     public bool QQBindingEnabled { get; init; }
     public bool RequireQQBinding { get; init; }
     public DiagnosticStatus? Diagnostics { get; init; }
+    public DoctorReport? Doctor { get; init; }
 }
 public sealed record Request(int Id, string Method, JsonElement Args);
-public sealed record Response(int Id, bool Ok, string? Error = null, State? State = null, bool Restart = false, ConfigurationReset? ConfigurationReset = null, DiagnosticExport? DiagnosticExport = null, LoginReply? AccountResult = null, string? ErrorCode = null, long RetryAfter = 0, string? DiagnosticIncidentId = null, string? DiagnosticEntryId = null, ContractObservationItem? DiagnosticObservation = null, SavedLogin? SavedLogin = null);
+public sealed record Response(int Id, bool Ok, string? Error = null, State? State = null, bool Restart = false, ConfigurationReset? ConfigurationReset = null, DiagnosticExport? DiagnosticExport = null, LoginReply? AccountResult = null, string? ErrorCode = null, long RetryAfter = 0, DoctorFixReceipt? DoctorFix = null);
 public sealed record ConfigurationReset(bool Reset, string? BackupPath);
 public sealed record Event(string Type, State State);
-public sealed record Credentials(string Account, string Password, string Code = "", bool Remember = true);
-public sealed record SavedLogin(string Account, string Password);
+public sealed record Credentials(string Account, string Password);
 public sealed record PasswordChange(string Account, string Password, string NewPassword);
 public sealed record TransactionEntry(string Path, bool HadOriginal);
 public sealed record TransactionJournal(string Phase, TransactionEntry[] Entries, string? PreviousReceipt);
@@ -51,21 +52,14 @@ public sealed record BundleOutcome(string Version, bool Succeeded, string Reason
 [JsonSerializable(typeof(State))]
 [JsonSerializable(typeof(Request))]
 [JsonSerializable(typeof(Response))]
+[JsonSerializable(typeof(DoctorFixRequest))]
 [JsonSerializable(typeof(Event))]
 [JsonSerializable(typeof(Credentials))]
-[JsonSerializable(typeof(SavedLogin))]
 [JsonSerializable(typeof(PasswordChange))]
 [JsonSerializable(typeof(LoginReply))]
 [JsonSerializable(typeof(TransactionJournal))]
 [JsonSerializable(typeof(BundleJob))]
 [JsonSerializable(typeof(BundleOutcome))]
-[JsonSerializable(typeof(ContractSessionStatus))]
-[JsonSerializable(typeof(ContractObservationItem))]
-[JsonSerializable(typeof(ContractCharacterInput))]
-[JsonSerializable(typeof(ContractObservationInput))]
-[JsonSerializable(typeof(ContractIncidentInput))]
-[JsonSerializable(typeof(ContractEntryInput))]
-[JsonSerializable(typeof(ContractBundleExportInput))]
 public partial class WireJson : JsonSerializerContext { }
 
 public static class Trust
@@ -87,6 +81,8 @@ public static class Trust
         if (b.Profile.ApiUrl.TrimEnd('/') != root.ApiUrl.TrimEnd('/') || b.Profile.UpdatePublicKey != root.UpdatePublicKey ||
             !Hash(b.Profile.CertificateSha256) || !Hash(b.Profile.ExeSha256) || !Hash(b.Profile.PvfSha256)) throw new InvalidDataException("账号入口或信任根发生不允许的变化。");
         _ = GameContract.Arguments("de509f65000000000000000000000000", b.Profile.GameHost, b.Profile.BootstrapPort);
+        root.ValidateDownloadTransportPolicy();
+        b.Profile.ValidateDownloadTransportPolicy();
         ChannelProbe.ValidateConfiguration(b.Profile);
         b.Profile.AntiCheat?.Validate();
         if (!string.IsNullOrEmpty(b.Profile.MinimumLauncherVersion) &&

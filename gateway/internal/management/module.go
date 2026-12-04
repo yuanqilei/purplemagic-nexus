@@ -17,14 +17,12 @@ import (
 	"dnf90.local/gateway/internal/modules/dnf/repository"
 	"dnf90.local/gateway/internal/modules/dnf/repository/mysql"
 	"dnf90.local/gateway/internal/modules/dnf/testbenefits"
-	"dnf90.local/gateway/internal/modules/dnf/logincodes"
 	platformpvf "dnf90.local/gateway/internal/platform/pvf"
 	"dnf90.local/gateway/internal/services/gmtool"
 )
 
 type Module struct {
 	Handler         http.Handler
-	LoginCodes      *logincodes.Store
 	server          *gmtool.Server
 	archive         *platformpvf.DiskArchive
 	clearProjection *mysql.ClearHistoryProjection
@@ -140,9 +138,6 @@ func Open(ctx context.Context, cfg Config, log func(string, ...any)) (_ *Module,
 	if _, err = benefits.Campaigns(ctx); err != nil {
 		return nil, errors.New("management benefit schema unavailable; initialize during installation")
 	}
-	codes, err := logincodes.NewStore(registration, cfg.AccountTable)
-	if err != nil { return nil, err }
-	if err = codes.CheckSchema(ctx); err != nil { return nil, errors.New("registration-code schema unavailable; run --init-management-schema") }
 	if err = benefits.CheckPVFReviewSchema(ctx); err != nil {
 		return nil, errors.New("management benefit PVF history schema unavailable; run --init-management-schema")
 	}
@@ -150,7 +145,7 @@ func Open(ctx context.Context, cfg Config, log func(string, ...any)) (_ *Module,
 	if err != nil {
 		return nil, err
 	}
-	deps := gmtool.Deps{Catalog: catalog, RegistrationDB: registration, LoginCodes: codes, Runtime: runtime, Benefits: benefits, Repos: func() (repository.Group, bool) { return group, true }, PVF: func() (dnfpvf.Source, error) { return source, nil }}
+	deps := gmtool.Deps{Catalog: catalog, RegistrationDB: registration, Runtime: runtime, Benefits: benefits, Repos: func() (repository.Group, bool) { return group, true }, PVF: func() (dnfpvf.Source, error) { return source, nil }}
 	deps.PremiumTypes = func() ([]int64, error) {
 		r, e := runtime.Call(workerCtx, adminapi.Request{Action: "catalog"})
 		return r.PremiumTypes, e
@@ -167,7 +162,6 @@ func Open(ctx context.Context, cfg Config, log func(string, ...any)) (_ *Module,
 	if err != nil {
 		return nil, err
 	}
-	m.LoginCodes = codes
 	if m.clearProjection != nil {
 		m.clearProjection.Start(workerCtx)
 	}
@@ -227,5 +221,3 @@ func (m *Module) Close() error {
 func (m *Module) HubSessionGuard(next http.Handler) http.Handler {
 	return m.server.HubHandler(next)
 }
-
-func(m *Module) PublicGiftHandler()http.Handler{return m.server.PublicGiftHandler()}

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui';
@@ -8,7 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'launcher_controller.dart';
 import 'news_body.dart';
-import 'diagnostics_panel.dart';
+import 'doctor_panel.dart';
 import 'account_security_panel.dart';
 import 'launcher_account_field.dart';
 export 'launcher_controller.dart';
@@ -112,8 +111,7 @@ class _PreviewHomeState extends State<PreviewHome> {
       widget.controller ?? LauncherController();
   final account = TextEditingController(),
       password = TextEditingController(),
-      confirmation = TextEditingController(),
-      registrationCode = TextEditingController();
+      confirmation = TextEditingController();
   int accountTab = 0;
   bool get registering => accountTab == 1;
   bool remember = true, submitting = false, securityBusy = false;
@@ -129,7 +127,6 @@ class _PreviewHomeState extends State<PreviewHome> {
           setState(() {
             directory = model.clientDirectory;
             account.text = model.account;
-            password.text = model.savedPassword;
             remember = model.rememberAccount;
           });
           if (launchArguments.length == 2 &&
@@ -179,7 +176,6 @@ class _PreviewHomeState extends State<PreviewHome> {
     account.dispose();
     password.dispose();
     confirmation.dispose();
-    registrationCode.dispose();
     if (widget.controller == null) {
       model.dispose();
     }
@@ -299,20 +295,19 @@ class _PreviewHomeState extends State<PreviewHome> {
         top: 17,
         child: Row(
           children: [
+            TextButton.icon(
+              key: const Key('launcher-doctor-entry'),
+              onPressed: _diagnostics,
+              style: TextButton.styleFrom(backgroundColor: const Color(0x33221f30), shape: const StadiumBorder(side: BorderSide(color: Color(0x44e3cfa9)))),
+              icon: const Icon(Icons.health_and_safety_outlined, size: 16),
+              label: const Text('遇到问题？点我错误诊断', style: TextStyle(fontSize: 11, color: gold)),
+            ),
             if (model.diagnosticsEnabled)
               TextButton.icon(
                 key: const Key('diagnostics-active'),
                 onPressed: _diagnostics,
                 icon: const Icon(Icons.monitor_heart_outlined, size: 16),
                 label: const Text('诊断已开启', style: TextStyle(fontSize: 11)),
-              )
-            else if ((model.diagnostics['sessionLedgers'] as List? ?? const [])
-                .any((s) => s is Map && s['running'] == true))
-              TextButton.icon(
-                key: const Key('diagnostics-session-shortcut'),
-                onPressed: () => _diagnostics(initialTab: 1),
-                icon: const Icon(Icons.visibility_outlined, size: 16),
-                label: const Text('进图诊断', style: TextStyle(fontSize: 11)),
               ),
             _icon(Icons.settings_outlined, '设置', _settings, key: 'settings'),
             const SizedBox(width: 10),
@@ -366,11 +361,10 @@ class _PreviewHomeState extends State<PreviewHome> {
             const SizedBox(width: 16),
             _link(
               '使用帮助',
-              () => _article(
-                '开启你的阿拉德之旅',
-                '选择包含 DNF.exe 和 Script.pvf 的客户端目录，检查更新后输入账号密码。\n\n更新前请退出游戏。记住账号不会保存密码；更新来源由本服后台配置。',
-              ),
+              () => _article('开启你的阿拉德之旅', '选择包含 ImagePacks2 等完整游戏资源的客户端目录，检查更新后输入账号密码。\n\n若选择了外层文件夹，登录器会自动向下探测一层客户端子目录。更新前请退出游戏；记住账号不会保存密码。'),
             ),
+            const SizedBox(width: 12),
+            _link('错误诊断', _diagnostics),
           ],
         ),
       ),
@@ -665,7 +659,6 @@ class _PreviewHomeState extends State<PreviewHome> {
             ],
           ),
           const SizedBox(height: 15),
-          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => _gift(), child: const Text('礼包兑换'))),
           if (accountTab >= 2)
             AccountSecurityPanel(
               key: ValueKey(accountTab),
@@ -685,17 +678,6 @@ class _PreviewHomeState extends State<PreviewHome> {
               Icons.person_outline_rounded,
               'account',
             ),
-            if (registering) ...[
-              const SizedBox(height: 14),
-              _field(
-                '注册码',
-                '开启校验时填写 GM 后台生成的注册码',
-                registrationCode,
-                Icons.confirmation_number_outlined,
-                'registration-code',
-                toggle: false,
-              ),
-            ],
             const SizedBox(height: 14),
             _field(
               '密码',
@@ -742,7 +724,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                   GestureDetector(
                     onTap: () => setState(() => remember = !remember),
                     child: const Text(
-                      '记住账号和密码',
+                      '记住账号',
                       style: TextStyle(fontSize: 11, color: muted),
                     ),
                   ),
@@ -758,16 +740,22 @@ class _PreviewHomeState extends State<PreviewHome> {
               height: 20,
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: Text(
-                  error,
-                  key: const Key('form-error'),
-                  style: const TextStyle(
-                    fontSize: 10,
-                    color: Color(0xffffb9b4),
+                child: Row(children: [Expanded(child: Tooltip(
+                  message: error,
+                  child: Text(
+                    error,
+                    key: const Key('form-error'),
+                    style: const TextStyle(
+                      fontSize: 10,
+                      color: Color(0xffffb9b4),
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                )), if (error.isNotEmpty || model.phase == UpdatePhase.error)
+                  InkWell(key: const Key('doctor-error-banner'), onTap: () => _diagnostics(lastFailureStage: error.isNotEmpty ? 'login' : 'update', lastFailureCode: RegExp(r'C0[1-4]|G01|225|740|126|193|577|0x[0-9a-fA-F]{8}').firstMatch('$error ${model.message}')?.group(0)),
+                    child: const Text('一键诊断原因 →', style: TextStyle(fontSize: 10, color: gold))),
+                ]),
               ),
             ),
             if (!registering) ...[
@@ -795,7 +783,9 @@ class _PreviewHomeState extends State<PreviewHome> {
                         const SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            directory,
+                            model.clientDirectory.isNotEmpty
+                                ? model.clientDirectory
+                                : directory,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
@@ -1078,24 +1068,13 @@ class _PreviewHomeState extends State<PreviewHome> {
     if (!submitting && !securityBusy) {
       setState(() {
         accountTab = value ? 1 : 0;
-        password.text = value ? '' : model.savedPassword;
+        password.clear();
         error = '';
         confirmation.clear();
-        registrationCode.clear();
       });
     }
   }
 
-  Future<void> _gift() async {
-    try {
-      final response=jsonDecode(await model.gift('','')) as Map;
-      final characters=(response['data'] as List).cast<Map>();
-      if(!mounted)return;
-      if(characters.isEmpty){await _article('礼包兑换','请先创建角色。');return;}
-      String selected=characters.first['id'].toString(),code='';bool sending=false;String message='';
-      await showDialog<void>(context:context,builder:(dialogContext)=>StatefulBuilder(builder:(context,update)=>AlertDialog(title:const Text('礼包兑换'),content:Column(mainAxisSize:MainAxisSize.min,children:[DropdownButton<String>(value:selected,items:characters.map((c)=>DropdownMenuItem<String>(value:c['id'].toString(),child:Text(c['name'].toString()))).toList(),onChanged:sending?null:(v)=>update(()=>selected=v!)),TextField(decoration:const InputDecoration(labelText:'CDK 或公共口令'),onChanged:(v)=>code=v,enabled:!sending),Text(message)]),actions:[TextButton(onPressed:sending?null:()=>Navigator.pop(dialogContext),child:const Text('关闭')),TextButton(onPressed:sending?null:()async{update(()=>sending=true);try{await model.gift(selected,code);if(context.mounted)update(()=>message='兑换成功，请在游戏邮件中领取。');}catch(e){if(context.mounted)update(()=>message=e.toString());}finally{if(context.mounted)update(()=>sending=false);}},child:Text(sending?'正在兑换…':'兑换'))])));
-    }catch(e){if(mounted)await _article('礼包兑换',e.toString());}
-  }
   void _accountSecurity(bool changing) {
     if (submitting || securityBusy || (!changing && !model.qqBindingEnabled)) {
       return;
@@ -1125,7 +1104,9 @@ class _PreviewHomeState extends State<PreviewHome> {
     });
     try {
       await model.save(
-        directory: directory,
+        directory: model.clientDirectory.isNotEmpty
+            ? model.clientDirectory
+            : directory,
         remembered: account.text.trim(),
         remember: remember,
       );
@@ -1157,16 +1138,10 @@ class _PreviewHomeState extends State<PreviewHome> {
         );
         if (!mounted) return;
       }
-      await model.submit(
-        creating,
-        account.text.trim(),
-        password.text,
-        code: registrationCode.text,
-      );
+      await model.submit(creating, account.text.trim(), password.text);
       if (!mounted) return;
       password.clear();
       confirmation.clear();
-      registrationCode.clear();
       setState(() => submitting = false);
       if (creating) await _article('注册成功', '账号已创建，请切换到开始游戏并登录。');
     } catch (failure) {
@@ -1178,7 +1153,6 @@ class _PreviewHomeState extends State<PreviewHome> {
     } finally {
       password.clear();
       confirmation.clear();
-      registrationCode.clear();
       if (mounted) {
         setState(() {
           submitting = false;
@@ -1286,11 +1260,20 @@ class _PreviewHomeState extends State<PreviewHome> {
     _choosingDirectory = true;
     try {
       final selected = await platform.invokeMethod<String>('chooseDirectory', {
-        'initialDirectory': directory,
+        'initialDirectory': model.clientDirectory.isNotEmpty
+            ? model.clientDirectory
+            : directory,
       });
       if (!mounted || selected == null || selected.isEmpty) return;
       await model.save(directory: selected);
-      if (mounted) setState(() => directory = selected);
+      if (mounted) {
+        setState(() {
+          directory = model.clientDirectory.isNotEmpty
+              ? model.clientDirectory
+              : selected;
+          error = '';
+        });
+      }
       if (mounted) await _automaticUpdate();
     } on PlatformException catch (failure) {
       if (mounted) setState(() => error = failure.message ?? '无法打开目录选择器');
@@ -1357,7 +1340,7 @@ class _PreviewHomeState extends State<PreviewHome> {
     }
   }
 
-  Future<void> _diagnostics({int initialTab = 0}) => showDialog<void>(
+  Future<void> _diagnostics({String? lastFailureStage, String? lastFailureCode}) => showDialog<void>(
     context: context,
     builder: (context) => Dialog(
       backgroundColor: Colors.transparent,
@@ -1365,8 +1348,8 @@ class _PreviewHomeState extends State<PreviewHome> {
         solid: model.reducedEffects,
         color: const Color(0xe5221f30),
         child: SizedBox(
-          width: 640,
-          child: DiagnosticsPanel(model: model, initialTab: initialTab),
+          width: 720,
+          child: DoctorPanel(model: model, lastFailureStage: lastFailureStage, lastFailureCode: lastFailureCode),
         ),
       ),
     ),
@@ -1458,13 +1441,13 @@ class _PreviewHomeState extends State<PreviewHome> {
                         color: violet,
                       ),
                       title: const Text(
-                        '增强诊断日志',
+                        '错误诊断与日志中心',
                         style: TextStyle(fontSize: 13),
                       ),
                       subtitle: Text(
                         model.diagnosticsEnabled
-                            ? '已开启 · 标记问题与导出片段'
-                            : '自动关联游戏，收集问题前后记录',
+                            ? '已开启 · 查看日志与导出诊断包'
+                            : '记录启动、退出和性能状态',
                         style: const TextStyle(fontSize: 11, color: muted),
                       ),
                       trailing: const Icon(Icons.chevron_right_rounded),

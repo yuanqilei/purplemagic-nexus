@@ -53,13 +53,13 @@ public sealed class PlayerApi : IDisposable
             && (errors & SslPolicyErrors.RemoteCertificateNameMismatch) == 0
             && Convert.ToHexString(SHA256.HashData(cert.RawData)).Equals(profile.CertificateSha256, StringComparison.OrdinalIgnoreCase);
     }
-    public async Task<LoginReply> Submit(string action, string account, string password, string device, string? newPassword = null, string? diagnosticCorrelationId = null, string? code = null)
+    public async Task<LoginReply> Submit(string action, string account, string password, string device, string? newPassword = null, string? diagnosticCorrelationId = null)
     {
         if (action is not ("register" or "login" or "binding-code" or "password")) throw new ArgumentException(nameof(action));
         var traceId = "http-" + Guid.NewGuid().ToString("N")[..16];
         var watch = Stopwatch.StartNew();
         using var request = new HttpRequestMessage(HttpMethod.Post, Profile.ApiUrl + "/api/account/" + action) {
-            Content = JsonContent.Create(new AccountRequest(account, password, device) { newPassword = newPassword, requireQQBinding = false, diagnosticCorrelationId = diagnosticCorrelationId, code = code }, CoreJson.Default.AccountRequest)
+            Content = JsonContent.Create(new AccountRequest(account, password, device) { newPassword = newPassword, requireQQBinding = Profile.RequireQQBinding, diagnosticCorrelationId = diagnosticCorrelationId }, CoreJson.Default.AccountRequest)
         };
         request.Headers.TryAddWithoutValidation("X-PurpleMagic-Trace", traceId);
         using var response = await Http.SendAsync(request);
@@ -69,6 +69,8 @@ public sealed class PlayerApi : IDisposable
         try { traceObserved?.Invoke(new(traceId, "account_" + action, (int)response.StatusCode, Math.Round(elapsed, 3), DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"), Stopwatch.GetTimestamp(), serverDate)); } catch (Exception) { }
         var reply = await response.Content.ReadFromJsonAsync(CoreJson.Default.LoginReply);
         if (reply?.Ok != true) throw new AccountApiException(reply ?? new(false, null, null, "账号服务暂不可用。"));
+        if (action == "login" && Profile.RequireQQBinding && string.IsNullOrWhiteSpace(reply.BoundQQ))
+            throw new InvalidOperationException("服务器未返回 QQ 绑定验证结果，请联系管理员更新账号服务。");
         return reply;
     }
     public async Task CheckStatus()

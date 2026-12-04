@@ -9,7 +9,7 @@ import shutil
 import subprocess
 import zipfile
 
-ROOT = Path(__file__).absolute().parents[2]
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def sha(raw):
@@ -72,18 +72,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--bundle", required=True, type=Path)
     parser.add_argument("--output", type=Path, default=ROOT / "dist/PurpleMagic.exe")
-    parser.add_argument("--version", default="1.0.18")
+    parser.add_argument("--version", default="1.0.11")
     parser.add_argument("--icon", type=Path, default=ROOT / "launcher/Flutter/windows/runner/resources/app_icon.ico")
     parser.add_argument("--dotnet", type=Path, default=ROOT / ".cache/dotnet8/dotnet.exe")
     args = parser.parse_args()
-    output = args.output.absolute()
+    output = args.output.resolve()
     checksum = output.with_name(output.name + ".sha256")
     if output.exists() or checksum.exists():
         raise SystemExit("Output exists; choose a new path to preserve it")
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", args.version):
         raise SystemExit("Version must be x.y.z and match the complete bundle")
     inputs = ROOT / "runtime/flutter-build/portable-input"
-    metadata = prepare(args.bundle.absolute(), inputs, args.version, args.icon.absolute())
+    metadata = prepare(args.bundle.resolve(), inputs, args.version, args.icon.resolve())
     build = ROOT / "runtime/flutter-build/portable"
     subprocess.run([str(args.dotnet), "publish", str(ROOT / "launcher/Portable/Launcher.Portable.csproj"), "-c", "Release", "-r", "win-x64", "-p:PortableInput=" + str(inputs), "-p:Version=" + args.version, "-o", str(build)], cwd=ROOT, check=True)
     output.parent.mkdir(parents=True, exist_ok=True)
