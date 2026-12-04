@@ -9,16 +9,8 @@ if (args.Length > 0 && args[0] == "--diagnostic-observer") { Environment.Exit(aw
 Console.InputEncoding = System.Text.Encoding.UTF8;
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-PlayerProfile profile;
-try {
-    using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
-    profile = args is ["--build-flavor"]
-        ? JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!
-        : LauncherProfileLoader.Load(profileStream, AppContext.BaseDirectory);
-} catch (Exception error) when (error is InvalidDataException or JsonException or IOException or UnauthorizedAccessException) {
-    Console.Error.WriteLine(error is InvalidDataException ? error.Message : "无法读取同目录 profile.json，请检查 JSON 格式和文件权限。");
-    Environment.Exit(2); return;
-}
+using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
+var profile = JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!;
 if (args.Length > 0 && args[0] == "--doctor-fix") { Environment.Exit(await DoctorElevatedHelper.Run(args, profile)); return; }
 if (args.Length == 1 && args[0] == "--build-flavor") {
     profile.AntiCheat?.Validate();
@@ -45,13 +37,13 @@ try {
     var paths = LauncherPaths.ResolveFromAppDirectory(AppContext.BaseDirectory, LauncherBuild.Flavor);
     var testState = args.Length == 2 && args[0] == "--state-directory";
     if (!testState && args.Length != 0) throw new InvalidOperationException("不支持此启动参数。");
-    if (!testState) RootLocationGuard.Validate(paths.LauncherRoot, false, RootLocationGuard.ReuseFreeBytes);
+    if (!testState) RootLocationGuard.Validate(paths.LauncherRoot, false, RootLocationGuard.ReuseFreeBytes, allowLegacyLongPath: paths.IsLegacyAppDataInstall);
     data = testState ? Path.GetFullPath(args[1]) : paths.StateRoot;
     SafeFiles.NoLinks(Path.Combine(data, "instance.lock"));
     Directory.CreateDirectory(data);
     instanceLock = new FileStream(Path.Combine(data, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
 } catch (Exception error) {
-    Console.Error.WriteLine(error is RootLocationException ? error.Message : "无法初始化本地状态目录或登录器已在运行。请检查目录权限及运行进程。");
+    Console.Error.WriteLine(StartupFailure.Prefix + StartupFailure.Describe(error));
     Environment.Exit(2); return;
 }
 using var instance = instanceLock;

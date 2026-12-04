@@ -1,9 +1,9 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>Exe</OutputType><TargetFramework>net8.0</TargetFramework>
-    <AssemblyName>DNF90.Core</AssemblyName><Version>1.2.0</Version>
+    <AssemblyName>DNF90.Core</AssemblyName><Version>1.2.1</Version>
     <Product>PurpleMagic</Product><Title>PurpleMagic</Title><Description>PurpleMagic</Description>
-    <PublishAot>false</PublishAot><PublishSingleFile>false</PublishSingleFile><SelfContained>true</SelfContained><InvariantGlobalization>false</InvariantGlobalization>
+    <PublishAot>true</PublishAot><InvariantGlobalization>false</InvariantGlobalization>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <IlcOptimizationPreference>Size</IlcOptimizationPreference>
     <LauncherInput Condition="'$(LauncherInput)'==''">$(MSBuildThisFileDirectory)..\..\runtime\launcher-input</LauncherInput>

@@ -1917,7 +1917,7 @@ export class ConsoleAPI {
           revision: data.revision,
           pvfChecksum: data.pvfChecksum,
           definitionRevision: data.definitionRevision || "",
-          reason: "仙人90 GM操作",
+          reason: "PurpleMagic 管理操作",
           direct: true,
         },
         reqKey,

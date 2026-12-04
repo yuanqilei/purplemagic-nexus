@@ -7,7 +7,7 @@ import { benefitReward, computeCeraAdjustment } from "../domain";
 import type { ConsoleAPI } from "./console";
 import type { DTO, Pending, Step } from "./model";
 import { segment, ApiError, safeNumber } from "./http";
-const reason = "仙人90 GM操作";
+const reason = "PurpleMagic 管理操作";
 function changed(a: unknown, b: unknown) {
   return !(Object.is(a, b) || (Number.isNaN(a) && Number.isNaN(b)));
 }
@@ -541,10 +541,11 @@ export async function prepareOperation(
       );
   } else if (command.kind === "news" || command.kind === "news-delete" || command.kind === "news-move") {
     const hub = api.meta.hub;
+    if (!hub) throw new Error("公告与下载源尚未载入，请重试");
     const selected = api.state.news.find(n => n.id === command.id);
     const draft = selected && !selected.published ? selected : undefined;
     const originId = draft?.originId ?? (command.id.startsWith("draft-") ? "" : command.id);
-    const revision = command.sourceRevision || draft?.sourceRevision || selected?.sourceRevision || hub?.newsRevision;
+    const revision = command.sourceRevision || draft?.sourceRevision || selected?.sourceRevision || hub.newsRevision;
     p.target = command.kind === "news" ? command.title : selected?.title || "公告";
     if (command.kind === "news-delete" && draft) {
       p.summary = "删除本地公告草稿";
@@ -553,7 +554,6 @@ export async function prepareOperation(
       p.summary = "保存公告草稿";
       add("保存草稿", "local-draft", {...command, originId, sourceRevision:revision});
     } else {
-      if (!hub) throw new Error("公告与下载源尚未载入，请重试");
       if (revision !== hub.newsRevision) throw new Error("公告列表已更新，请重新载入要编辑的公告");
       const item = command.kind === "news" ? {
         title:command.title.trim(), body:command.body, category:command.category || selected?.category || "综合",

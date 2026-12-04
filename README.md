@@ -114,7 +114,7 @@ The [deployment guide](docs/DEPLOYMENT.md) covers inputs, indexing, schema initi
 
 ## Generate a launcher for your game server
 
-The existing command-line pipeline prepares a profile from a connection configuration, approved client, TLS certificate and RSA public key, then builds the Windows launcher. For a server-neutral distribution with a required adjacent `profile.json`, see [Windows universal launcher](docs/UNIVERSAL_LAUNCHER.md):
+The existing command-line pipeline prepares a profile from a connection configuration, approved client, TLS certificate and RSA public key, then builds the Windows launcher:
 
 ```text
 python scripts/prepare_launcher_profile.py --connection runtime/launcher-input/server.json --client D:/GameClient --certificate runtime/launcher-input/player-fullchain.pem --public-key runtime/launcher-input/update-public.pem --output runtime/launcher-input/profile.json

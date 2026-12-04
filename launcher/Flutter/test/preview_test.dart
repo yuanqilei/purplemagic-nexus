@@ -47,7 +47,9 @@ void main() {
       final context = tester.element(find.byType(PreviewHome));
       await Future.wait(
         [
-          'assets/main_banner2.jpg',
+          'assets/background.webp',
+          'assets/announcement.webp',
+          'brand/witch.png',
         ].map((name) => precacheImage(AssetImage(name), context)),
       );
     });
@@ -132,7 +134,9 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('launcher exposes login registration and password change views', (tester) async {
+  testWidgets('default build hides QQ tab and password uses the account card', (
+    tester,
+  ) async {
     await start(tester);
     expect(find.byKey(const Key('anticheat-consent')), findsNothing);
     expect(
@@ -142,39 +146,38 @@ void main() {
           .toPlainText(),
       isNot(contains('反作弊保护')),
     );
-    expect(find.text('仙人90启动器'), findsWidgets);
-    expect(find.text('账号登录'), findsOneWidget);
-    expect(find.text('账号注册'), findsOneWidget);
-    expect(find.text('修改密码'), findsOneWidget);
     expect(find.text('绑定 QQ'), findsNothing);
-    expect(find.text('开始游戏'), findsNothing);
-    await tester.tap(find.text('账号注册'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const Key('account')), findsOneWidget);
-    expect(find.byKey(const Key('confirmation')), findsOneWidget);
-    await screenshot(tester, 'account-registration-view');
     await tester.tap(find.text('修改密码'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(find.byKey(const Key('security-原密码')), findsOneWidget);
     expect(find.byKey(const Key('security-新密码')), findsOneWidget);
-    await tester.tap(find.text('账号登录'));
+    await screenshot(tester, 'account-password-tab');
+    await tester.tap(find.text('开始游戏'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('account')), findsOneWidget);
-    expect(find.byKey(const Key('confirmation')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
   for (final size in [const Size(1440, 810), const Size(1120, 700)]) {
-    testWidgets('login registration and password tabs remain at ${size.width}', (
+    testWidgets('optional binding tab shares card at ${size.width}', (
       tester,
     ) async {
+      final core = FakeCore();
+      core.state['qqBindingEnabled'] = true;
       await start(
         tester,
+        controller: LauncherController(client: core),
         size: size,
       );
-      expect(find.text('账号登录'), findsOneWidget);
-      expect(find.text('账号注册'), findsOneWidget);
-      expect(find.text('修改密码'), findsOneWidget);
-      expect(find.text('绑定 QQ'), findsNothing);
+      expect(find.text('绑定 QQ'), findsOneWidget);
+      await tester.tap(find.text('绑定 QQ'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const Key('security-账号密码')), findsOneWidget);
+      await screenshot(tester, 'account-binding-tab-${size.width.toInt()}');
+      await tester.tap(find.text('修改密码'));
+      await tester.pumpAndSettle();
+      await screenshot(tester, 'account-password-tab-${size.width.toInt()}');
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -390,17 +393,17 @@ void main() {
     fake.state['launcherVersion'] = '0.7.31';
     fake.state['version'] = 'client-v999';
     await start(tester, controller: LauncherController(client: fake));
-    expect(find.text('仙人90启动器  ·  0.7.31'), findsOneWidget);
-    expect(find.text('仙人90启动器  ·  0.2.5'), findsNothing);
+    expect(find.text('PurpleMagic  ·  0.7.31'), findsOneWidget);
+    expect(find.text('PurpleMagic  ·  0.2.5'), findsNothing);
     fake.state['launcherVersion'] = '0.7.32';
     fake.emit();
     await tester.pump();
-    expect(find.text('仙人90启动器  ·  0.7.32'), findsOneWidget);
+    expect(find.text('PurpleMagic  ·  0.7.32'), findsOneWidget);
     fake.state.remove('launcherVersion');
     fake.emit();
     await tester.pump();
-    expect(find.text('仙人90启动器'), findsWidgets);
-    expect(find.text('仙人90启动器  ·  client-v999'), findsNothing);
+    expect(find.text('PurpleMagic'), findsWidgets);
+    expect(find.text('PurpleMagic  ·  client-v999'), findsNothing);
   });
 
   testWidgets(
@@ -585,12 +588,21 @@ void main() {
     },
   );
 
-  testWidgets('preferences and directory bind to the core', (
+  testWidgets('signed news, preferences, and directory bind to the core', (
     tester,
   ) async {
     final fake = FakeCore();
     final model = LauncherController(client: fake);
     await start(tester, controller: model);
+    await tester.tap(find.text('指南').first);
+    await tester.pumpAndSettle();
+    expect(find.text('常见问题与连接帮助'), findsOneWidget);
+    expect(find.text('本服版本发布'), findsNothing);
+    await tester.tap(find.text('常见问题与连接帮助'));
+    await tester.pumpAndSettle();
+    await screenshot(tester, 'announcement-detail');
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings')));
     await tester.pumpAndSettle();
     await screenshot(tester, 'settings');

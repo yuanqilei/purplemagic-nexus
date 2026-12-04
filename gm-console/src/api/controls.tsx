@@ -36,8 +36,8 @@ export function LoginPanel() {
       }}
     >
       <div className="auth-brand">
-        <span className="auth-mark auth-monogram" aria-hidden="true">仙</span>
-        <h1>仙人90启动器</h1>
+        <span className="auth-mark"><img src="./brand/witch.png" alt="" width="56" height="56" /></span>
+        <h1>Purple<span>Magic</span></h1>
         <p>阿拉德 · GM 工作台</p>
       </div>
       <div className="token-field">
@@ -491,7 +491,6 @@ export function HubStatus() {
       <h2>公告与下载源管理</h2>
       {api.meta.hubError ? <>
         <p className="inline-error" role="alert">{api.meta.hubError}</p>
-        <p className="muted">公告可继续编辑并保存本地草稿；发布公告、保存下载源和游戏连接需等待服务恢复。配置暂不可读取不代表已删除。</p>
         <button className="secondary" disabled={api.meta.busy} onClick={() => void api.guard(() => api.hub())}>
           <RefreshCw size={14} />重新加载
         </button>
