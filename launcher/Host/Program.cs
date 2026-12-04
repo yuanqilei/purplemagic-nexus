@@ -9,10 +9,16 @@ if (args.Length > 0 && args[0] == "--diagnostic-observer") { Environment.Exit(aw
 Console.InputEncoding = System.Text.Encoding.UTF8;
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
-var profile = args is ["--build-flavor"]
-    ? JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!
-    : LauncherProfileLoader.Load(profileStream, AppContext.BaseDirectory);
+PlayerProfile profile;
+try {
+    using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
+    profile = args is ["--build-flavor"]
+        ? JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!
+        : LauncherProfileLoader.Load(profileStream, AppContext.BaseDirectory);
+} catch (Exception error) when (error is InvalidDataException or JsonException or IOException or UnauthorizedAccessException) {
+    Console.Error.WriteLine(error is InvalidDataException ? error.Message : "无法读取同目录 profile.json，请检查 JSON 格式和文件权限。");
+    Environment.Exit(2); return;
+}
 if (args.Length > 0 && args[0] == "--doctor-fix") { Environment.Exit(await DoctorElevatedHelper.Run(args, profile)); return; }
 if (args.Length == 1 && args[0] == "--build-flavor") {
     profile.AntiCheat?.Validate();
