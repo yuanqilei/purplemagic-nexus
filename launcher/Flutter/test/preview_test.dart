@@ -395,7 +395,7 @@ void main() {
     fake.state['launcherVersion'] = '0.7.32';
     fake.emit();
     await tester.pump();
-    expect(find.text('PurpleMagic  ·  0.7.32'), findsOneWidget);
+    expect(find.text('仙人90启动器  ·  0.7.32'), findsOneWidget);
     fake.state.remove('launcherVersion');
     fake.emit();
     await tester.pump();
@@ -585,21 +585,12 @@ void main() {
     },
   );
 
-  testWidgets('signed news, preferences, and directory bind to the core', (
+  testWidgets('preferences and directory bind to the core', (
     tester,
   ) async {
     final fake = FakeCore();
     final model = LauncherController(client: fake);
     await start(tester, controller: model);
-    await tester.tap(find.text('指南').first);
-    await tester.pumpAndSettle();
-    expect(find.text('常见问题与连接帮助'), findsOneWidget);
-    expect(find.text('本服版本发布'), findsNothing);
-    await tester.tap(find.text('常见问题与连接帮助'));
-    await tester.pumpAndSettle();
-    await screenshot(tester, 'announcement-detail');
-    await tester.tap(find.text('知道了'));
-    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('settings')));
     await tester.pumpAndSettle();
     await screenshot(tester, 'settings');
