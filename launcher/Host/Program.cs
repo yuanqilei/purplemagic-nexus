@@ -9,7 +9,49 @@ if (args.Length > 0 && args[0] == "--diagnostic-observer") { Environment.Exit(aw
 Console.InputEncoding = System.Text.Encoding.UTF8;
 Console.OutputEncoding = new System.Text.UTF8Encoding(false);
 
-using var profileStream = typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
+static Stream OpenProfileStream()
+{
+    static byte[]? TryReadOverlay(string exePath)
+    {
+        try
+        {
+            using var fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (fs.Length < 16) return null;
+            fs.Seek(-12, SeekOrigin.End);
+            Span<byte> tail = stackalloc byte[12];
+            if (fs.Read(tail) != 12) return null;
+            if (!tail[4..].SequenceEqual("PMPF0001"u8)) return null;
+            int len = BitConverter.ToInt32(tail[..4]);
+            if (len <= 0 || len > 1024 * 1024 || fs.Length < 12 + len) return null;
+            fs.Seek(-(12 + len), SeekOrigin.End);
+            var buf = new byte[len];
+            if (fs.Read(buf, 0, len) != len) return null;
+            ReadOnlySpan<byte> key = "S5A3-PurpleMagic-Profile-Key-v1!"u8;
+            for (int i = 0; i < buf.Length; i++) buf[i] ^= (byte)(key[i % key.Length] ^ ((i * 31) & 0xFF));
+            return buf;
+        }
+        catch { return null; }
+    }
+    try
+    {
+        var resolved = LauncherPaths.ResolveFromAppDirectory(AppContext.BaseDirectory, LauncherBuild.Flavor);
+        if (Directory.Exists(resolved.LauncherRoot))
+        {
+            foreach (var exe in Directory.EnumerateFiles(resolved.LauncherRoot, "*.exe"))
+            {
+                var overlay = TryReadOverlay(exe);
+                if (overlay != null) return new MemoryStream(overlay);
+            }
+        }
+        var ext = Path.Combine(resolved.LauncherRoot, "profile.json");
+        if (File.Exists(ext)) return File.OpenRead(ext);
+    }
+    catch { }
+    var local = Path.Combine(AppContext.BaseDirectory, "profile.json");
+    if (File.Exists(local)) return File.OpenRead(local);
+    return typeof(Program).Assembly.GetManifestResourceStream("profile.json")!;
+}
+using var profileStream = OpenProfileStream();
 var profile = JsonSerializer.Deserialize(profileStream, CoreJson.Default.PlayerProfile)!;
 if (args.Length > 0 && args[0] == "--doctor-fix") { Environment.Exit(await DoctorElevatedHelper.Run(args, profile)); return; }
 if (args.Length == 1 && args[0] == "--build-flavor") {
