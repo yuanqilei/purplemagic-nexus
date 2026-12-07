@@ -7,19 +7,33 @@ import "../login-codes.css";
 type Code = {id:number;code:string;prefix:string;batch:string;status:string;account?:string;used:number;max:number;expiresAt?:string;note:string;activatedAt?:string;createdAt:string};
 type Audit = {action:string;result:string;actor:string;detail:string;at:string};
 
-export function LoginCodes({notify}:PageProps) {
-  const api=useLive()!;
-  const [view,setView]=useState<"policy"|"manage">("manage");
-  const [items,setItems]=useState<Code[]>([]),[codes,setCodes]=useState<string[]>([]),[count,setCount]=useState(20),[batch,setBatch]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
-  const [required,setRequired]=useState<boolean|null>(null),[search,setSearch]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[total,setTotal]=useState(0),[audit,setAudit]=useState<Audit[]>([]);
+const DEMO_CODES: Code[] = [
+  { id: 1003, code: "K9M4P7Q2W8X5R3T6", prefix: "K9M4", batch: "2026-12-开服", status: "available", used: 0, max: 1, note: "开服首批", createdAt: "2026-12-07 15:20:00" },
+  { id: 1002, code: "H4N8V2C6B9F3J7L5", prefix: "H4N8", batch: "2026-12-开服", status: "used", account: "xianren001", used: 1, max: 1, note: "开服首批", activatedAt: "2026-12-07 15:45:12", createdAt: "2026-12-07 15:20:00" },
+  { id: 1001, code: "D6G2S9Y4Z8M3P5W7", prefix: "D6G2", batch: "测试批次", status: "revoked", used: 0, max: 1, note: "已作废测试码", createdAt: "2026-12-06 20:10:00" },
+];
 
-  const openAccount=async(name:string)=>{try{const r=await api.quickSearch(name);const account=r.accounts.find(a=>a.name===name);if(!account){notify("未找到该账号");return}location.hash="accounts";await api.openAccountPanel(account.id)}catch(e){notify(String(e))}};
-  const showAudit=async(id:number)=>{try{const r=await api.http.fresh<Audit[]>(`/api/v1/login-codes/${id}/audit`);setAudit(r.data)}catch(e){notify(String(e))}};
-  const toggle=async()=>{if(required===null||!window.confirm(required?"关闭后玩家无需注册码即可注册，确认关闭？":"确认开启注册码校验？"))return;setBusy(true);try{const r=await api.http.post<{required:boolean}>("/api/v1/login-code-policy",{required:!required});setRequired(r.required)}catch(e){notify(String(e))}finally{setBusy(false)}};
-  const refresh=async()=>{setBusy(true);try{const query=new URLSearchParams({page:String(page),size:"100",q:search,status});const r=await api.http.fresh<{total:number;items:Code[]}>(`/api/v1/login-codes?${query}`);setItems(r.data.items);setTotal(r.data.total);const policy=await api.http.fresh<{required:boolean}>("/api/v1/login-code-policy");setRequired(policy.data.required)}catch(e){notify(String(e))}finally{setBusy(false)}};
-  useEffect(()=>{void refresh()},[page,search,status]);
-  const generate=async()=>{setBusy(true);try{const r=await api.http.post<{batch:string;codes:string[]}>("/api/v1/login-codes",{count,batch,note,maxUses:1});setCodes(r.codes);await refresh()}catch(e){notify(String(e))}finally{setBusy(false)}};
-  const action=async(id:number,verb:"revoke"|"unbind"|"resolve")=>{const label=verb==="revoke"?"停用":verb==="unbind"?"解绑并重新发放":"等待五分钟并确认账号已创建后核销此码";if(!window.confirm(`确认${label} #${id}？`))return;try{await api.http.post(`/api/v1/login-codes/${id}/${verb}`,{});await refresh()}catch(e){notify(String(e))}};
+function random16Code() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for (let i = 0; i < 16; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return out;
+}
+
+export function LoginCodes({notify}:PageProps) {
+  const api=useLive();
+  const [view,setView]=useState<"policy"|"manage">("manage");
+  const [items,setItems]=useState<Code[]>(()=>api?[]:DEMO_CODES),[codes,setCodes]=useState<string[]>([]),[count,setCount]=useState(20),[batch,setBatch]=useState(""),[note,setNote]=useState(""),[busy,setBusy]=useState(false);
+  const [required,setRequired]=useState<boolean|null>(()=>api?null:true),[search,setSearch]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[total,setTotal]=useState(()=>api?0:DEMO_CODES.length),[audit,setAudit]=useState<Audit[]>([]);
+  const [demoStore,setDemoStore]=useState<Code[]>(DEMO_CODES);
+
+  const openAccount=async(name:string)=>{if(!api){notify(`演示模式：查看账号 ${name}`);return}try{const r=await api.quickSearch(name);const account=r.accounts.find(a=>a.name===name);if(!account){notify("未找到该账号");return}location.hash="accounts";await api.openAccountPanel(account.id)}catch(e){notify(String(e))}};
+  const showAudit=async(id:number)=>{if(!api){setAudit([{action:"create",result:"ok",actor:"admin (演示)",detail:`生成注册码 #${id}`,at:new Date().toLocaleString("zh-CN")}]);return}try{const r=await api.http.fresh<Audit[]>(`/api/v1/login-codes/${id}/audit`);setAudit(r.data)}catch(e){notify(String(e))}};
+  const toggle=async()=>{if(required===null||!window.confirm(required?"关闭后玩家无需注册码即可注册，确认关闭？":"确认开启注册码校验？"))return;if(!api){setRequired(!required);notify(!required?"演示模式：已开启注册码校验":"演示模式：已关闭注册码校验");return}setBusy(true);try{const r=await api.http.post<{required:boolean}>("/api/v1/login-code-policy",{required:!required});setRequired(r.required)}catch(e){notify(String(e))}finally{setBusy(false)}};
+  const refresh=async()=>{if(!api){const q=search.trim().toLowerCase();const filtered=demoStore.filter(c=>(!status||c.status===status)&&(!q||`${c.code} ${c.batch} ${c.account||""} ${c.note}`.toLowerCase().includes(q)));setItems(filtered);setTotal(filtered.length);return}setBusy(true);try{const query=new URLSearchParams({page:String(page),size:"100",q:search,status});const r=await api.http.fresh<{total:number;items:Code[]}>(`/api/v1/login-codes?${query}`);setItems(r.data.items);setTotal(r.data.total);const policy=await api.http.fresh<{required:boolean}>("/api/v1/login-code-policy");setRequired(policy.data.required)}catch(e){notify(String(e))}finally{setBusy(false)}};
+  useEffect(()=>{void refresh()},[page,search,status,demoStore]);
+  const generate=async()=>{if(!api){const n=Math.max(1,Math.min(500,Number(count)||1));const now=new Date().toLocaleString("zh-CN");const nextId=(demoStore[0]?.id??1000)+1;const created:Code[]=Array.from({length:n},(_,i)=>{const code=random16Code();return{id:nextId+n-1-i,code,prefix:code.slice(0,4),batch:batch.trim()||"演示批次",status:"available",used:0,max:1,note:note.trim(),createdAt:now}});setCodes(created.map(c=>c.code));setDemoStore(prev=>[...created,...prev]);notify(`演示模式：已生成 ${n} 个 16 位注册码`);return}setBusy(true);try{const r=await api.http.post<{batch:string;codes:string[]}>("/api/v1/login-codes",{count,batch,note,maxUses:1});setCodes(r.codes);await refresh()}catch(e){notify(String(e))}finally{setBusy(false)}};
+  const action=async(id:number,verb:"revoke"|"unbind"|"resolve")=>{const label=verb==="revoke"?"停用":verb==="unbind"?"解绑并重新发放":"等待五分钟并确认账号已创建后核销此码";if(!window.confirm(`确认${label} #${id}？`))return;if(!api){setDemoStore(prev=>prev.map(c=>c.id!==id?c:verb==="revoke"?{...c,status:"revoked"}:{...c,status:"available",account:undefined,used:0,activatedAt:undefined}));notify(`演示模式：已${label} #${id}`);return}try{await api.http.post(`/api/v1/login-codes/${id}/${verb}`,{});await refresh()}catch(e){notify(String(e))}};
 
   return <section className="page-stack login-codes redemption-content">
     <div className="table-panel">

@@ -49,6 +49,8 @@ import { MailPage } from "./pages/Mail";
 import { QuestPage } from "./pages/Quests";
 import { GmPage } from "./pages/Gm";
 import { AntiCheatPage } from "./pages/AntiCheat";
+import { LoginCodes } from "./pages/LoginCodes";
+import { AssistPage } from "./pages/Assist";
 import { ActivitiesPage } from "./pages/Activities";
 import { BenefitsPage } from "./pages/Benefits";
 import { SystemSettings } from "./pages/SystemSettings";
@@ -73,6 +75,21 @@ const navigation = [
     title: "仪表盘",
     sub: "账号增长、游戏活跃与运营动态。",
   },
+  {
+    id: "accounts",
+    label: "账号管理",
+    icon: Users,
+    title: "账号管理",
+    sub: "检索账号资料、封禁状态与共享资产。",
+  },
+  {
+    id: "characters",
+    label: "角色管理",
+    icon: Users,
+    title: "角色管理",
+    sub: "检索全服角色，点击角色详情进入背包、GM 功能与发物品工作台。",
+  },
+  { id: "activities", label: "活动管理", icon: CalendarDays, title: "游戏活动", sub: "管理全服活动开关，查看实际生效状态。" },
   {
     id: "inventory",
     label: "背包",
@@ -101,16 +118,11 @@ const navigation = [
     title: "GM 管理",
     sub: "角色成长与资产调整。",
   },
-  { id: "anti-cheat", label: "反作弊", icon: ShieldCheck, title: "反作弊", sub: "查看通关与异常频率，管理账号和 IP 封禁。" },
-  { id: "activities", label: "活动管理", icon: CalendarDays, title: "游戏活动", sub: "管理全服活动开关，查看实际生效状态。" },
   { id: "benefits", label: "福利规则", icon: Gift, title: "福利规则", sub: "全局奖励自动发放，查看每个账号与角色的发放情况。" },
-  {
-    id: "accounts",
-    label: "账号与角色",
-    icon: Users,
-    title: "账号与角色",
-    sub: "查看账号归属与角色资料，统一选择操作对象。",
-  },
+  { id: "gifts", label: "兑换管理", icon: KeyRound, title: "激活码与口令", sub: "管理激活码与口令码，查看完整码及使用记录。" },
+  { id: "assist", label: "内辅管理", icon: Zap, title: "内辅管理", sub: "管理内辅全局功能位、三套品级过滤与单账号权限覆盖。" },
+  { id: "qq-binding", label: "账号注册", icon: KeyRound, title: "账号注册", sub: "控制注册码校验开关，批量生成与管理 16 位随机注册码。" },
+  { id: "anti-cheat", label: "反作弊", icon: ShieldCheck, title: "反作弊", sub: "查看通关与异常频率，管理账号和 IP 封禁。" },
   {
     id: "settings",
     label: "公告与下载源",
@@ -119,7 +131,6 @@ const navigation = [
     sub: "维护公告、更新资源地址与游戏连接。",
   },
   { id: "system", label: "系统设置", icon: Settings2, title: "系统设置", sub: "配置 GM 工作台的全局行为。" },
-  { id: "gifts", label: "兑换与注册", icon: KeyRound, title: "兑换与注册管理", sub: "管理 CDK、口令与注册码，查看完整码及使用记录。" },
 ] as const;
 const preferenceKey = "purplemagic-glass-appearance-v1";
 function readPreferences() {
@@ -166,6 +177,40 @@ export function App() {
     [reset, setReset] = useState(false);
   const [tokenPanel, setTokenPanel] = useState(false);
   const [receiptPanel, setReceiptPanel] = useState(false);
+  const [pageSearchOpen, setPageSearchOpen] = useState(false);
+  const [pageSearchQuery, setPageSearchQuery] = useState("");
+  const [clockText, setClockText] = useState(() =>
+    new Date().toLocaleTimeString("zh-CN", { hour12: false }),
+  );
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setClockText(new Date().toLocaleTimeString("zh-CN", { hour12: false }));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const pageSearchKeywords: Record<string, string> = {
+    query: "仪表盘 总览 活跃 统计 账号增长",
+    inventory: "背包 物品 穿戴 仓库 装备 清理",
+    mail: "邮件 发放 道具 奖励 群发",
+    quests: "任务 章节 主线 完成 重置",
+    gm: "GM 等级 金币 点券 职业 转职 疲劳 技能点",
+    "anti-cheat": "反作弊 封禁 IP 通关 异常",
+    "qq-binding": "账号注册 注册码 开关 批量生成 16位",
+    activities: "活动 团本 开关 生效状态",
+    benefits: "福利 规则 自动发放 全局奖励",
+    accounts: "账号 密码 归属 资料 共享资产",
+    characters: "角色 职业 等级 背包 仓库 GM 角色详情",
+    settings: "公告 下载源 更新 资源地址 连接",
+    system: "系统设置 碳铀 在线写入 全局",
+    gifts: "兑换 激活码 CDK 口令",
+    assist: "内辅 xkr32 拾取 出售 分解 品级 能力串",
+  };
+  const filteredPages = navigation.filter((n) => {
+    const q = pageSearchQuery.trim().toLowerCase();
+    if (!q) return true;
+    const hay = `${n.label} ${n.title} ${n.sub} ${pageSearchKeywords[n.id] || ""}`.toLowerCase();
+    return hay.includes(q);
+  });
   const [toast, setToast] = useState<{ text: string; error: boolean } | null>(
       null,
     ),
@@ -367,18 +412,37 @@ export function App() {
             pending.command.recipients.includes(c.id),
         )
       : [];
-  const noIdentity = ["query", "accounts", "settings", "system", "benefits", "activities", "anti-cheat", "login-codes", "gifts"].includes(section);
+  const noIdentity = ["query", "accounts", "characters", "settings", "system", "benefits", "activities", "anti-cheat", "qq-binding", "assist", "login-codes", "gifts"].includes(section);
   if (live && !state.api?.authenticated) {
     return <LiveContext.Provider value={live}>
       <div className="app-shell auth-shell">
-      <main className="auth-screen">
-        <div className="auth-appearance"><IconButton label={preferences.theme === "dark" ? "切换浅色主题" : "切换深色主题"} onClick={() => setPreferences({ ...preferences, theme: preferences.theme === "dark" ? "light" : "dark" })}>
-          {preferences.theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
-        </IconButton></div>
-        {state.api?.authReady ? <LoginPanel /> : <div className="auth-restoring" role="status"><LoaderCircle size={23} className="is-spinning" /><span>正在连接工作台</span></div>}
-        {state.api?.error && <p className="auth-service-error inline-error" role="alert">{state.api.error}</p>}
-        <small className="auth-caption">让每一次管理更从容</small>
-      </main>
+        <div className="s4-login-layout">
+          <section className="s4-auth-brand">
+            <a className="s4-auth-logo" href="#query">
+              <img src="./brand/witch.png" alt="" width="32" height="32" />
+              Purple<span>Magic</span>
+            </a>
+            <div className="s4-auth-copy">
+              <small>SERVER S5A3 / 90 GM CONTROL CENTER</small>
+              <h1>每一个操作，<br />都有清晰的答案。</h1>
+              <p>账号、背包、邮件、活动与兑换，在同一个工作台管理。</p>
+              <div className="s4-auth-features">
+                <span>账号与角色</span>
+                <span>活动与福利</span>
+                <span>CDK 与口令码</span>
+              </div>
+            </div>
+            <footer>90CN · Server S5A3 游戏服务端管理工作台</footer>
+          </section>
+          <main className="s4-auth-form-pane">
+            <div className="auth-appearance"><IconButton label={preferences.theme === "dark" ? "切换浅色主题" : "切换深色主题"} onClick={() => setPreferences({ ...preferences, theme: preferences.theme === "dark" ? "light" : "dark" })}>
+              {preferences.theme === "dark" ? <Sun size={19} /> : <Moon size={19} />}
+            </IconButton></div>
+            {state.api?.authReady ? <LoginPanel /> : <div className="auth-restoring" role="status"><LoaderCircle size={23} className="is-spinning" /><span>正在连接工作台</span></div>}
+            {state.api?.error && <p className="auth-service-error inline-error" role="alert">{state.api.error}</p>}
+            <small className="auth-caption">让每一次管理更从容</small>
+          </main>
+        </div>
       </div>
     </LiveContext.Provider>;
   }
@@ -406,23 +470,51 @@ export function App() {
               <small>阿拉德 · GM 工作台</small>
             </div>
           </a>
+          <form
+            className="s4-page-search-entry"
+            role="search"
+            onSubmit={(e) => {
+              e.preventDefault();
+              setPageSearchOpen(true);
+            }}
+          >
+            <input
+              type="search"
+              value={pageSearchQuery}
+              onChange={(e) => setPageSearchQuery(e.target.value)}
+              onFocus={() => setPageSearchOpen(true)}
+              placeholder="搜索后台功能"
+              aria-label="搜索后台功能"
+              autoComplete="off"
+            />
+            <button type="submit" aria-label="搜索后台页面">
+              <Search size={14} />
+            </button>
+          </form>
           <div className="sidebar-label">玩家管理</div>
           <nav aria-label="主要功能">
-            {navigation.filter((n) => n.id !== "settings" && n.id !== "system").map((n) => (
-              <a
-                href={`#${n.id}`}
-                aria-current={section === n.id ? "page" : undefined}
-                key={n.id}
-                className={section === n.id ? "active" : ""}
-                onClick={() => go(n.id)}
-              >
-                <n.icon size={18} />
-                {n.label}
-                {section === n.id && (
-                  <ChevronRight size={14} className="nav-indicator" />
-                )}
-              </a>
-            ))}
+            {navigation
+              .filter((n) => !["settings", "system", "inventory", "gm", "mail", "quests"].includes(n.id))
+              .map((n) => {
+                const isActive =
+                  section === n.id ||
+                  (n.id === "characters" && ["inventory", "gm", "mail", "quests"].includes(section));
+                return (
+                  <a
+                    href={`#${n.id}`}
+                    aria-current={isActive ? "page" : undefined}
+                    key={n.id}
+                    className={isActive ? "active" : ""}
+                    onClick={() => go(n.id)}
+                  >
+                    <n.icon size={18} />
+                    {n.label}
+                    {isActive && (
+                      <ChevronRight size={14} className="nav-indicator" />
+                    )}
+                  </a>
+                );
+              })}
           </nav>
           <div className="sidebar-label">系统配置</div>
           <nav aria-label="系统配置">
@@ -550,19 +642,7 @@ export function App() {
               <IconButton label="外观设置" onClick={() => setAppearance(true)}>
                 <Settings2 size={18} />
               </IconButton>
-              <button
-                className="primary"
-                onClick={() => {
-                  if (!hasBatchSelection && character.id) {
-                    chooseSelection({ accounts: [], characters: [character.id] });
-                  }
-                  setMailComposeTick((v) => v + 1);
-                  go("mail");
-                }}
-              >
-                <Mail size={15} />
-                {hasBatchSelection ? `发邮件 (${batchRecipients.length})` : "发邮件"}
-              </button>
+              <time className="s4-clock" aria-label="当前时间">{clockText}</time>
             </div>
           </header>
           <main id="main-content">
@@ -609,20 +689,82 @@ export function App() {
             {!noIdentity &&
               character.id &&
               state.api?.authenticated !== false && (
-                <Identity
-                  state={state}
-                  character={character}
-                  onChoose={() => setPickCharacter(true)}
-                  onSelectCharacter={selectCharacter}
-                  onManageAccount={openAccount}
-                  onQuickMail={() => {
-                    if (character.id) {
-                      chooseSelection({ accounts: [], characters: [character.id] });
-                    }
-                    setMailComposeTick((v) => v + 1);
-                    go("mail");
-                  }}
-                />
+                <>
+                  {["inventory", "gm", "mail", "quests"].includes(section) && (
+                    <div className="s4-char-nav-bar">
+                      <button
+                        type="button"
+                        className="s4-back-link"
+                        onClick={() => go("characters")}
+                      >
+                        <ArrowLeft size={14} />
+                        返回角色管理
+                      </button>
+                      <div className="s4-char-tabs" role="tablist" aria-label="角色功能">
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={section === "inventory"}
+                          className={section === "inventory" ? "active" : ""}
+                          onClick={() => go("inventory")}
+                        >
+                          <Backpack size={14} />
+                          背包与仓库
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={section === "gm"}
+                          className={section === "gm" ? "active" : ""}
+                          onClick={() => go("gm")}
+                        >
+                          <WandSparkles size={14} />
+                          GM 功能 · 点券/资产
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={section === "mail"}
+                          className={section === "mail" ? "active" : ""}
+                          onClick={() => {
+                            if (character.id) {
+                              chooseSelection({ accounts: [], characters: [character.id] });
+                            }
+                            setMailComposeTick((v) => v + 1);
+                            go("mail");
+                          }}
+                        >
+                          <Mail size={14} />
+                          发物品 / 邮件
+                        </button>
+                        <button
+                          type="button"
+                          role="tab"
+                          aria-selected={section === "quests"}
+                          className={section === "quests" ? "active" : ""}
+                          onClick={() => go("quests")}
+                        >
+                          <ScrollText size={14} />
+                          角色任务
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <Identity
+                    state={state}
+                    character={character}
+                    onChoose={() => setPickCharacter(true)}
+                    onSelectCharacter={selectCharacter}
+                    onManageAccount={openAccount}
+                    onQuickMail={() => {
+                      if (character.id) {
+                        chooseSelection({ accounts: [], characters: [character.id] });
+                      }
+                      setMailComposeTick((v) => v + 1);
+                      go("mail");
+                    }}
+                  />
+                </>
               )}
             {state.api?.error && (
               <div className="glass live-status" role="alert">
@@ -667,7 +809,7 @@ export function App() {
                 <LoginPanel />
               ) : live &&
                 !live.current &&
-                !["query", "accounts", "settings", "system", "quests", "mail", "benefits", "activities", "anti-cheat", "login-codes", "gifts"].includes(section) ? (
+                !["query", "accounts", "characters", "settings", "system", "quests", "mail", "benefits", "activities", "anti-cheat", "qq-binding", "assist", "login-codes", "gifts"].includes(section) ? (
                 <div className="glass content-panel empty-character-panel">
                   <Empty
                     title="选择一位角色开始管理"
@@ -713,13 +855,19 @@ export function App() {
                   ) : section === "query" ? (
                     <Dashboard {...props} />
                   ) : section === "accounts" ? (
-                    <Players {...props} accountMode />
+                    <Players {...props} accountMode fixedMode="accounts" />
+                  ) : section === "characters" ? (
+                    <Players {...props} fixedMode="characters" />
                   ) : section === "mail" ? (
                     <MailPage {...props} />
                   ) : section === "quests" ? (
                     <QuestPage {...props} />
                   ) : section === "anti-cheat" ? (
                     <AntiCheatPage {...props} />
+                  ) : section === "qq-binding" ? (
+                    <LoginCodes {...props} />
+                  ) : section === "assist" ? (
+                    <AssistPage {...props} />
                   ) : section === "activities" ? (
                     <ActivitiesPage {...props} />
                   ) : section === "benefits" ? (
@@ -759,6 +907,43 @@ export function App() {
               <X size={15} />
             </button>
           </div>
+        )}
+        {pageSearchOpen && (
+          <Modal
+            title="搜索后台功能"
+            onClose={() => setPageSearchOpen(false)}
+          >
+            <input
+              type="search"
+              autoFocus
+              value={pageSearchQuery}
+              onChange={(e) => setPageSearchQuery(e.target.value)}
+              placeholder="输入关键词，如：背包、邮件、活动、CDK、口令、反作弊"
+              aria-label="页面搜索关键词"
+              style={{ width: "100%", padding: "10px 12px" }}
+            />
+            <ul className="s4-search-results" aria-label="匹配的后台页面">
+              {filteredPages.map((n) => (
+                <li key={n.id}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      go(n.id);
+                      setPageSearchOpen(false);
+                    }}
+                  >
+                    <strong>{n.title}</strong>
+                    <span>{n.sub}</span>
+                  </button>
+                </li>
+              ))}
+              {filteredPages.length === 0 && (
+                <li style={{ padding: "16px 4px", color: "var(--s4-secondary)", fontSize: 12 }}>
+                  没有匹配的后台功能，请尝试其他关键词。
+                </li>
+              )}
+            </ul>
+          </Modal>
         )}
         {pickCharacter && (
           <Modal

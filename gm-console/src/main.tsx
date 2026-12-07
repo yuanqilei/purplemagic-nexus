@@ -8,6 +8,7 @@ import "./responsive.css";
 import "./live.css";
 import "./motion.css";
 import "./brand.css";
+import "./s4a21-theme.css";
 
 createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
