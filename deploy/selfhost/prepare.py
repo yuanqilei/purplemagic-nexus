@@ -75,7 +75,8 @@ def prepare(settings, output, uid=None, gid=None):
                                 ('webCertificate', 'webPrivateKey', domain.hostname)]:
         if openssl('x509', '-in', inputs[cert], '-pubkey', '-noout') != openssl('pkey', '-in', inputs[key], '-pubout'):
             raise ValueError('Certificate and private key do not match')
-        if b'does match certificate' not in openssl('x509', '-in', inputs[cert], '-noout', '-checkhost', hostname):
+        flag = '-checkip' if all(c.isdigit() or c == '.' for c in hostname) else '-checkhost'
+        if b'does match certificate' not in openssl('x509', '-in', inputs[cert], '-noout', flag, hostname):
             raise ValueError('Certificate does not cover its configured hostname')
     database = settings['database']
     if set(database) != {'registrationDsn', 'repositoryDsn', 'accountTable', 'databases', 'tablePrefix'}:
