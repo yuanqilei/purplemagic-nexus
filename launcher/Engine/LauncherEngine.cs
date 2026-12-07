@@ -368,7 +368,7 @@ public sealed class LauncherEngine : IDisposable
     public async Task Register(Credentials input)
     {
         if (!await operation.WaitAsync(0)) throw new InvalidOperationException("已有操作正在进行。");
-        try { ValidateCredentials(input); Emit("logging-in", "正在注册本服账号…"); using var api = new PlayerApi(Profile); await api.Submit("register", input.Account.Trim(), input.Password, Device()); Emit("ready", "注册成功，请登录。"); }
+        try { ValidateCredentials(input); Emit("logging-in", "正在注册本服账号…"); using var api = new PlayerApi(Profile); await api.Submit("register", input.Account.Trim(), input.Password, Device(), code: input.Code); Emit("ready", "注册成功，请登录。"); }
         catch { Emit("error", "注册未完成，请查看提示。"); throw; }
         finally { operation.Release(); }
     }

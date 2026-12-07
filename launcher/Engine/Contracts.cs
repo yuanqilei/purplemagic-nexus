@@ -35,7 +35,7 @@ public sealed record Request(int Id, string Method, JsonElement Args);
 public sealed record Response(int Id, bool Ok, string? Error = null, State? State = null, bool Restart = false, ConfigurationReset? ConfigurationReset = null, DiagnosticExport? DiagnosticExport = null, LoginReply? AccountResult = null, string? ErrorCode = null, long RetryAfter = 0, DoctorFixReceipt? DoctorFix = null);
 public sealed record ConfigurationReset(bool Reset, string? BackupPath);
 public sealed record Event(string Type, State State);
-public sealed record Credentials(string Account, string Password);
+public sealed record Credentials(string Account, string Password, string Code = "");
 public sealed record PasswordChange(string Account, string Password, string NewPassword);
 public sealed record TransactionEntry(string Path, bool HadOriginal);
 public sealed record TransactionJournal(string Phase, TransactionEntry[] Entries, string? PreviousReceipt);

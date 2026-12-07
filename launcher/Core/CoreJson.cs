@@ -21,4 +21,6 @@ public sealed record AccountRequest(string account, string password, string devi
     public string? diagnosticCorrelationId { get; init; }
     public string? newPassword { get; init; }
     public bool requireQQBinding { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? code { get; init; }
 }
