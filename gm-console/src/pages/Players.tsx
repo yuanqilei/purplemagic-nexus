@@ -8,6 +8,7 @@ import { characterDTO } from "../api/console";
 import { resolveRecipients } from "../domain";
 import {
   readDirectoryMemory,
+  writeAntiCheatMemory,
   writeDirectoryMemory,
   writeInventoryTabMemory,
 } from "../navigation-state";
@@ -292,7 +293,7 @@ export function PlayerPicker({
     </>
   );
 }
-export function Players(props: PageProps & { accountMode?: boolean }) {
+export function Players(props: PageProps & { accountMode?: boolean; fixedMode?: "accounts" | "characters" }) {
   const live = useLive();
   const {
     state,
@@ -303,6 +304,7 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
     notify,
     openAccount,
     accountMode = false,
+    fixedMode,
   } = props;
   const [resetAccount, setResetAccount] = useState<{ id: string; name: string } | null>(null);
   const initialDir = readDirectoryMemory(live);
@@ -315,12 +317,13 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
       initialDir.ids.length > 0 ||
       initialDir.accountIds.length > 0)
   );
-  const [mode, setMode] = useState<"characters" | "accounts">(
-      hasSavedDir ? initialDir!.mode : accountMode ? "accounts" : "characters",
+  const [modeState, setMode] = useState<"characters" | "accounts">(
+      fixedMode ?? (hasSavedDir ? initialDir!.mode : accountMode ? "accounts" : "characters"),
     ),
     [q, setQ] = useState(hasSavedDir ? initialDir!.q : ""),
     [accountScope, setAccountScope] = useState(hasSavedDir ? initialDir!.accountId || "" : ""),
     [online, setOnline] = useState(hasSavedDir ? initialDir!.online || "all" : "all");
+  const mode = fixedMode ?? modeState;
   const [crossCharacters, setCrossCharacters] = useState<Character[]>([]);
 
   useEffect(() => {
@@ -417,48 +420,68 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
     <>
       <div className="workspace-intro">
         <div>
-          <h2>{accountMode ? "账号与角色目录" : "查找一位冒险家"}</h2>
+          <h2>
+            {fixedMode === "accounts"
+              ? "账号列表"
+              : fixedMode === "characters"
+                ? "全局角色列表"
+                : accountMode
+                  ? "账号与角色目录"
+                  : "查找一位冒险家"}
+          </h2>
           <p>
-            {accountMode
-              ? "查看账号归属、角色信息与共享资产"
-              : "按账号、角色名或 ID 查询，选定后进入角色工作区"}
+            {fixedMode === "accounts"
+              ? "检索账号与共享资产，点击账号查看详情"
+              : fixedMode === "characters"
+                ? "按角色名、ID 或归属账号检索，点击角色详情进入背包与 GM 功能"
+                : accountMode
+                  ? "查看账号归属、角色信息与共享资产"
+                  : "按账号、角色名或 ID 查询，选定后进入角色工作区"}
           </p>
         </div>
         <Pill>
-          {state.accounts.length} 个账号 · {state.characters.length} 个角色
+          {fixedMode === "accounts"
+            ? `${state.accounts.length} 个账号`
+            : fixedMode === "characters"
+              ? `${state.characters.length} 个角色`
+              : `${state.accounts.length} 个账号 · ${state.characters.length} 个角色`}
         </Pill>
       </div>
       <div className="toolbar">
-        <Tabs
-          label="查询范围"
-          items={[
-            { id: "characters", label: "角色" },
-            { id: "accounts", label: "账号" },
-          ]}
-          value={mode}
-          onChange={(v) => {
-            setAccountScope("");
-            setMode(v);
-            setOnline("all");
-          }}
-        />
+        {!fixedMode && (
+          <Tabs
+            label="查询范围"
+            items={[
+              { id: "characters", label: "角色" },
+              { id: "accounts", label: "账号" },
+            ]}
+            value={mode}
+            onChange={(v) => {
+              setAccountScope("");
+              setMode(v);
+              setOnline("all");
+            }}
+          />
+        )}
         <SearchField
-          placeholder="账号 / 角色名 / ID"
+          placeholder={fixedMode === "accounts" ? "搜索账号名 / ID" : "搜索角色名 / ID / 归属账号"}
           value={q}
           onChange={setQ}
         />
-        <select
-          aria-label="在线状态"
-          value={online}
-          onChange={(e) => {
-            setOnline(e.target.value);
-            if (e.target.value !== "all") setMode("characters");
-          }}
-        >
-          <option value="all">全部状态</option>
-          <option value="online">在线</option>
-          <option value="offline">离线</option>
-        </select>
+        {fixedMode !== "accounts" && (
+          <select
+            aria-label="在线状态"
+            value={online}
+            onChange={(e) => {
+              setOnline(e.target.value);
+              if (e.target.value !== "all" && !fixedMode) setMode("characters");
+            }}
+          >
+            <option value="all">全部状态</option>
+            <option value="online">在线</option>
+            <option value="offline">离线</option>
+          </select>
+        )}
       </div>
       <div className="table-panel glass query-surface" aria-busy={!!state.api?.reading}>
         <div className="table-scroll">
@@ -485,7 +508,7 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
                 <th>{mode === "accounts" ? "账号" : "角色"}</th>
                 <th>{mode === "accounts" ? "角色数" : "等级 / 职业"}</th>
                 <th>{mode === "accounts" ? "点券" : "账号"}</th>
-                <th>{mode === "accounts" && !live ? "代币券" : "状态"}</th>
+                <th>{mode === "accounts" ? "封禁状态" : "状态"}</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -516,7 +539,18 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
                         个
                       </td>
                       <td>{number(a.rawPoints || a.points)}</td>
-                      <td>{live ? a.status : number(a.tokens)}</td>
+                      <td>
+                        {(() => {
+                          const raw = String(a.status || "正常");
+                          const banned = /封|ban|停/i.test(raw);
+                          return (
+                            <span className={`status ${banned ? "offline" : "online"}`}>
+                              <i />
+                              {banned ? raw : "正常"}
+                            </span>
+                          );
+                        })()}
+                      </td>
                       <td>
                         <div className="inline-jump-actions">
                           {openAccount && (
@@ -533,6 +567,30 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
                             type="button"
                             className="text-button"
                             onClick={() => {
+                              writeAntiCheatMemory(live, { tab: "accounts", q: a.name || a.id });
+                              go("anti-cheat");
+                            }}
+                          >
+                            <Shield size={14} />
+                            反作弊 / 封禁
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              if (fixedMode === "accounts") {
+                                writeDirectoryMemory(live, {
+                                  mode: "characters",
+                                  q: live ? "" : a.name,
+                                  accountId: live ? a.id : "",
+                                  online: "all",
+                                  initialized: true,
+                                  ids: [],
+                                  accountIds: [],
+                                });
+                                go("characters");
+                                return;
+                              }
                               setQ(live ? "" : a.name);
                               setAccountScope(live ? a.id : "");
                               setMode("characters");
@@ -630,37 +688,11 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
                         <div className="inline-jump-actions">
                           <button
                             type="button"
-                            className="text-button"
+                            className="secondary"
                             onClick={() => open(c.id)}
                           >
-                            <Backpack size={14} />
-                            背包
-                          </button>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => openEquipped(c.id)}
-                          >
-                            <Shield size={14} />
-                            穿戴
-                          </button>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => openGm(c.id)}
-                          >
-                            <WandSparkles size={14} />
-                            GM
-                          </button>
-                          <button
-                            type="button"
-                            className="text-button"
-                            onClick={() => {
-                              selectCharacter(c.id);
-                              notify(`已切换当前角色为 ${c.name}`);
-                            }}
-                          >
-                            选定
+                            角色详情
+                            <ArrowUpRight size={14} />
                           </button>
                         </div>
                       </td>
@@ -696,17 +728,10 @@ export function Players(props: PageProps & { accountMode?: boolean }) {
                   <div className="inline-jump-actions">
                     <button
                       type="button"
-                      className="text-button"
+                      className="secondary"
                       onClick={() => open(c.id)}
                     >
-                      背包
-                    </button>
-                    <button
-                      type="button"
-                      className="text-button"
-                      onClick={() => openGm(c.id)}
-                    >
-                      GM
+                      角色详情
                     </button>
                   </div>
                 </div>

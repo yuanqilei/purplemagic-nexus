@@ -1,0 +1,570 @@
+/* S4A21 Admin Console visual system & layout overlay for 90 GM Workbench */
+
+:root,
+html[data-theme="dark"],
+html[data-theme="dark"][data-line="90"] {
+  --s4-bg: #141414;
+  --s4-sidebar: #191919;
+  --s4-panel: #202020;
+  --s4-raised: #181818;
+  --s4-border: #343434;
+  --s4-text: #ebebeb;
+  --s4-secondary: #a0a0a0;
+  --s4-faint: #757575;
+  --s4-accent: #5b8ff9;
+  --s4-success: #60bc97;
+  --s4-danger: #e77a83;
+  --s4-hover: #2a2a2a;
+  --s4-shadow: 0 12px 40px #0004;
+
+  /* Map existing gm-console tokens to S4A21 palette */
+  --bg: var(--s4-bg);
+  --bg-elevated: var(--s4-panel);
+  --surface: var(--s4-panel);
+  --surface-2: var(--s4-raised);
+  --panel: var(--s4-panel);
+  --panel-bg: var(--s4-panel);
+  --card-bg: var(--s4-panel);
+  --glass-bg: var(--s4-panel);
+  --sidebar-bg: var(--s4-sidebar);
+  --topbar-bg: var(--s4-bg);
+  --border: var(--s4-border);
+  --border-strong: #424242;
+  --line: var(--s4-border);
+  --text: var(--s4-text);
+  --text-strong: #f5f5f5;
+  --muted: var(--s4-secondary);
+  --secondary: var(--s4-secondary);
+  --faint: var(--s4-faint);
+  --accent: var(--s4-accent);
+  --accent-strong: #4a7ee8;
+  --accent-soft: rgba(91, 143, 249, 0.14);
+  --primary: var(--s4-accent);
+  --success: var(--s4-success);
+  --danger: var(--s4-danger);
+  --hover: var(--s4-hover);
+  --blur: 0px;
+}
+
+html[data-theme="light"] {
+  --s4-bg: #f5f6f8;
+  --s4-sidebar: #ffffff;
+  --s4-panel: #ffffff;
+  --s4-raised: #f8f9fb;
+  --s4-border: #e2e5ea;
+  --s4-text: #1c1e21;
+  --s4-secondary: #5f6672;
+  --s4-faint: #8a929e;
+  --s4-accent: #3b72e6;
+  --s4-success: #2f9e73;
+  --s4-danger: #d9535f;
+  --s4-hover: #eef1f6;
+  --s4-shadow: 0 12px 32px rgba(15, 23, 42, 0.08);
+
+  --bg: var(--s4-bg);
+  --panel: var(--s4-panel);
+  --panel-bg: var(--s4-panel);
+  --glass-bg: var(--s4-panel);
+  --sidebar-bg: var(--s4-sidebar);
+  --border: var(--s4-border);
+  --text: var(--s4-text);
+  --muted: var(--s4-secondary);
+  --accent: var(--s4-accent);
+  --blur: 0px;
+}
+
+html,
+body {
+  background: var(--s4-bg) !important;
+  background-image: none !important;
+  color: var(--s4-text) !important;
+  font-family: Inter, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+/* Remove decorative background blurs/blobs for crisp S4A21 flat look */
+body::before,
+body::after,
+.app-shell::before,
+.app-shell::after {
+  display: none !important;
+  background-image: none !important;
+}
+
+/* ===== Main Shell ===== */
+.app-shell:not(.auth-shell) {
+  display: flex;
+  min-height: 100vh;
+  background: var(--s4-bg);
+}
+
+.app-shell:not(.auth-shell) > .sidebar {
+  position: sticky !important;
+  top: 0;
+  height: 100vh;
+  width: 248px;
+  flex-shrink: 0;
+  background: var(--s4-sidebar) !important;
+  border-right: 1px solid var(--s4-border) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  padding: 20px 14px 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: none !important;
+}
+
+.app-right {
+  margin-left: 0 !important;
+}
+
+@media (max-width: 1000px) {
+  .app-shell:not(.auth-shell) > .sidebar {
+    position: fixed !important;
+    inset: 0 auto 0 0;
+  }
+}
+
+.sidebar .brand {
+  padding: 4px 8px 16px !important;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--s4-border);
+}
+
+.sidebar .brand strong {
+  font-size: 16px;
+  letter-spacing: 0.4px;
+  color: var(--s4-text);
+}
+
+.sidebar .brand strong span {
+  color: var(--s4-accent);
+}
+
+.sidebar .sidebar-label {
+  font-size: 11px;
+  letter-spacing: 0.8px;
+  color: var(--s4-faint);
+  padding: 8px 10px 4px !important;
+  margin: 0 !important;
+  text-transform: uppercase;
+}
+
+.sidebar nav {
+  gap: 2px !important;
+  margin-bottom: 8px !important;
+}
+
+.sidebar nav a {
+  border-radius: 6px !important;
+  padding: 7px 11px !important;
+  min-height: 34px !important;
+  font-size: 13px !important;
+  color: var(--s4-secondary) !important;
+  border: 1px solid transparent !important;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.sidebar nav a:hover {
+  background: var(--s4-hover) !important;
+  color: var(--s4-text) !important;
+}
+
+.sidebar nav a.active {
+  background: color-mix(in srgb, var(--s4-accent) 14%, transparent) !important;
+  color: var(--s4-accent) !important;
+  border-color: color-mix(in srgb, var(--s4-accent) 32%, transparent) !important;
+  font-weight: 500;
+}
+
+.sidebar-bottom {
+  margin-top: auto;
+  padding-top: 12px !important;
+  border-top: 1px solid var(--s4-border);
+}
+
+/* ===== Sidebar Page Search (from S4A21 #page-search-entry) ===== */
+.s4-page-search-entry {
+  position: relative;
+  margin: 8px 0 6px;
+  flex-shrink: 0;
+}
+
+.s4-page-search-entry input {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 32px 8px 11px;
+  font-size: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--s4-border);
+  background: var(--s4-raised);
+  color: var(--s4-text);
+  outline: none;
+}
+
+.s4-page-search-entry input:focus {
+  border-color: var(--s4-accent);
+}
+
+.s4-page-search-entry button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  bottom: 2px;
+  width: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--s4-secondary);
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.s4-page-search-entry button:hover {
+  color: var(--s4-text);
+  background: var(--s4-hover);
+}
+
+.s4-search-results {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  max-height: 54vh;
+  overflow: auto;
+  display: grid;
+  gap: 6px;
+}
+
+.s4-search-results button {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid var(--s4-border);
+  background: var(--s4-raised);
+  color: var(--s4-text);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.s4-search-results button:hover,
+.s4-search-results button:focus-visible {
+  background: var(--s4-hover);
+  border-color: var(--s4-accent);
+  outline: none;
+}
+
+.s4-search-results strong {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.s4-search-results span {
+  font-size: 12px;
+  color: var(--s4-secondary);
+}
+
+/* ===== Right Workspace & Topbar ===== */
+.app-right {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--s4-bg);
+}
+
+.topbar {
+  height: 56px;
+  padding: 0 24px !important;
+  background: var(--s4-bg) !important;
+  border-bottom: 1px solid var(--s4-border) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.s4-clock {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--s4-secondary);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+#main-content {
+  flex: 1;
+  width: 100%;
+  max-width: none !important;
+  margin: 0 !important;
+  box-sizing: border-box;
+  padding: 24px 28px 36px !important;
+}
+
+#main-content > .page-body,
+#main-content > .page-head,
+.page-stack {
+  width: 100%;
+  max-width: none;
+}
+
+.s4-page-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 28px;
+  border-top: 1px solid var(--s4-border);
+  font-size: 12px;
+  color: var(--s4-faint);
+  background: var(--s4-bg);
+}
+
+/* ===== Panels, Cards, Buttons, Tables, Modals ===== */
+.glass,
+.card,
+.panel,
+.stat-card,
+.section-card,
+.modal-card {
+  background: var(--s4-panel) !important;
+  border: 1px solid var(--s4-border) !important;
+  border-radius: 7px !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+}
+
+.modal-card {
+  box-shadow: var(--s4-shadow) !important;
+}
+
+button.primary,
+.button.primary {
+  background: var(--s4-accent) !important;
+  border-color: var(--s4-accent) !important;
+  color: #ffffff !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
+}
+
+button.primary:hover:not(:disabled),
+.button.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+button.secondary,
+.button.secondary {
+  background: var(--s4-raised) !important;
+  border: 1px solid var(--s4-border) !important;
+  color: var(--s4-text) !important;
+  border-radius: 6px !important;
+}
+
+button.secondary:hover:not(:disabled),
+.button.secondary:hover:not(:disabled) {
+  background: var(--s4-hover) !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]),
+select,
+textarea {
+  background: var(--s4-raised) !important;
+  border: 1px solid var(--s4-border) !important;
+  color: var(--s4-text) !important;
+  border-radius: 6px !important;
+}
+
+input:not([type="checkbox"]):not([type="radio"]):focus,
+select:focus,
+textarea:focus {
+  border-color: var(--s4-accent) !important;
+  outline: none !important;
+}
+
+table {
+  border-collapse: collapse;
+}
+
+th {
+  background: var(--s4-raised) !important;
+  color: var(--s4-secondary) !important;
+  border-bottom: 1px solid var(--s4-border) !important;
+  font-weight: 500;
+}
+
+td {
+  border-bottom: 1px solid var(--s4-border) !important;
+}
+
+/* ===== S4A21 Split Login Screen ===== */
+.app-shell.auth-shell {
+  min-height: 100vh;
+  background: var(--s4-bg);
+}
+
+.s4-login-layout {
+  min-height: 100vh;
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+}
+
+.s4-auth-brand {
+  padding: 56px 9%;
+  display: flex;
+  flex-direction: column;
+  background: var(--s4-sidebar);
+  border-right: 1px solid var(--s4-border);
+}
+
+.s4-auth-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--s4-text);
+  text-decoration: none;
+}
+
+.s4-auth-logo span {
+  color: var(--s4-accent);
+}
+
+.s4-auth-copy {
+  margin: auto 0;
+}
+
+.s4-auth-copy > small {
+  font-size: 11px;
+  letter-spacing: 2px;
+  color: var(--s4-accent);
+  text-transform: uppercase;
+}
+
+.s4-auth-copy h1 {
+  font-size: 40px;
+  font-weight: 500;
+  line-height: 1.38;
+  margin: 24px 0 18px;
+  color: var(--s4-text);
+}
+
+.s4-auth-copy p {
+  color: var(--s4-secondary);
+  font-size: 14px;
+  margin: 0;
+}
+
+.s4-auth-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 22px;
+  color: var(--s4-secondary);
+  font-size: 12px;
+  margin-top: 42px;
+}
+
+.s4-auth-features span::before {
+  content: "◇";
+  color: var(--s4-accent);
+  margin-right: 7px;
+}
+
+.s4-auth-brand footer {
+  font-size: 12px;
+  color: var(--s4-faint);
+  margin-top: 48px;
+}
+
+.s4-auth-form-pane {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 28px;
+  background: var(--s4-bg);
+}
+
+.s4-auth-form-pane .login-panel {
+  width: min(380px, 100%);
+  padding: 28px !important;
+}
+
+/* ===== Character Workspace Sub-Nav (under 账号管理) ===== */
+.s4-char-nav-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--s4-border);
+}
+
+.s4-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--s4-border);
+  background: var(--s4-raised);
+  color: var(--s4-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.s4-back-link:hover {
+  color: var(--s4-text);
+  background: var(--s4-hover);
+}
+
+.s4-char-tabs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.s4-char-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: 6px;
+  border: 1px solid var(--s4-border);
+  background: var(--s4-raised);
+  color: var(--s4-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.s4-char-tabs button:hover {
+  color: var(--s4-text);
+  background: var(--s4-hover);
+}
+
+.s4-char-tabs button.active {
+  background: color-mix(in srgb, var(--s4-accent) 16%, transparent);
+  border-color: var(--s4-accent);
+  color: var(--s4-accent);
+  font-weight: 500;
+}
+
+@media (max-width: 900px) {
+  .s4-login-layout {
+    grid-template-columns: 1fr;
+  }
+  .s4-auth-brand {
+    display: none;
+  }
+  .s4-clock {
+    display: none;
+  }
+}

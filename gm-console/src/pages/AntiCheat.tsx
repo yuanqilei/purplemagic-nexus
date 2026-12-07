@@ -342,7 +342,6 @@ export function AntiCheatPage(props: PageProps) {
           { id: "clears", label: "通关统计" },
           { id: "accounts", label: "账号封禁" },
           { id: "bans", label: "IP 与封禁记录" },
-          { id: "qq", label: "账号与 QQ 号" },
         ]}
         value={tab}
         onChange={(v) => {
