@@ -1,5 +1,6 @@
-import { DelayedSpinner } from "./Loading";
-import { useEffect, useState, useMemo } from "react";
+import { DelayedSpinner, LoadingSkeleton } from "./Loading";
+import { ChunkErrorBoundary } from "./ChunkErrorBoundary";
+import { Suspense, useEffect, useRef, useState, useMemo } from "react";
 import {
   LayoutDashboard,
   Backpack,
@@ -31,7 +32,6 @@ import {
 } from "lucide-react";
 import type { Command, Section, Selection } from "./domain";
 import { applyCommand, isDirectCommand, resolveRecipients } from "./domain";
-import { initialState, loadState, persistState } from "./fixtures";
 import {
   Identity,
   IconButton,
@@ -41,23 +41,30 @@ import {
   number,
   type PageProps,
 } from "./ui";
-import { AccountManagerModal } from "./AccountManagerModal";
-import { Inventory } from "./pages/Inventory";
-import { Dashboard } from "./pages/Dashboard";
-import { Players, PlayerPicker } from "./pages/Players";
-import { MailPage } from "./pages/Mail";
-import { QuestPage } from "./pages/Quests";
-import { GmPage } from "./pages/Gm";
-import { AntiCheatPage } from "./pages/AntiCheat";
+import {
+  AccountManagerModal,
+  S5A9Page,
+  Inventory,
+  Dashboard,
+  Players,
+  PlayerPicker,
+  MailPage,
+  QuestPage,
+  GmPage,
+  AntiCheatPage,
+  ActivitiesPage,
+  BenefitsPage,
+  SystemSettings,
+  Settings,
+  preloadSection,
+  syncFixtures,
+  loadDemoFixtures,
+  type DemoFixtures,
+} from "./pages/page-modules";
 import { LoginCodes } from "./pages/LoginCodes";
 import { AssistPage } from "./pages/Assist";
-import { ActivitiesPage } from "./pages/Activities";
-import { BenefitsPage } from "./pages/Benefits";
-import { SystemSettings } from "./pages/SystemSettings";
 import { Redemption } from "./pages/Redemption";
-
 import { shouldRefreshOnVisibility } from "./api/http";
-import { Settings } from "./pages/Settings";
 import { ConsoleAPI } from "./api/console";
 import { emptyState } from "./api/model";
 import { LiveContext } from "./api/context";
@@ -160,7 +167,8 @@ function readSection(): Section {
 }
 
 export function App() {
-  const [state, setState] = useState(() => (demo ? loadState() : emptyState())),
+  const demoFixturesRef = useRef<DemoFixtures | null>(syncFixtures);
+  const [state, setState] = useState(() => (demo && syncFixtures ? syncFixtures.loadState() : emptyState())),
     [section, setSection] = useState<Section>(readSection),
     [characterId, setCharacterId] = useState(demo ? "1" : ""),
     [selection, setSelection] = useState<Selection>({
@@ -221,6 +229,7 @@ export function App() {
       target: string;
     } | null>(null);
   const live = useMemo(() => (demo ? null : new ConsoleAPI(setState)), []);
+  const s5a9 = state.api?.gameLine === "s5a9";
   const character = state.characters.find((c) => c.id === characterId) ||
       (demo ? state.characters[0] : undefined) || {
         id: "",
@@ -233,7 +242,13 @@ export function App() {
         sp: NaN,
         tp: NaN,
       },
-    nav = navigation.find((n) => n.id === section)!;
+    baseNav = navigation.find((n) => n.id === section)!;
+  const nativeNav: Partial<Record<Section, { label: string; title: string; sub: string }>> = {
+    quests: { label: "任务", title: "任务词典", sub: "查询全局任务定义与等级要求。" },
+    gm: { label: "GM", title: "GM 管理", sub: "管理账号、运行态封禁与操作审计。" },
+    settings: { label: "游戏公告与广播", title: "游戏公告与广播", sub: "向在线玩家发送系统公告、聊天或弹窗。" },
+  };
+  const nav = { ...baseNav, ...(s5a9 ? nativeNav[section] : {}) };
   useEffect(() => {
     document.title = "PurpleMagic · GM 工作台";
     const onHash = () => { live?.navigate(readSection()); setSection(readSection()); };
@@ -249,7 +264,7 @@ export function App() {
           return;
         }
         lastVisibilityRefreshAt = now;
-        live.http.invalidate(["players", "directory", "presence"]);
+        live.http.markStale(["players", "directory", "presence"]);
         void live.guard(async () => {
           if (live.sectionId === "inventory") await live.inventory(live.meta.inventory.tab as import("./domain").InventoryTab);
           else if (live.sectionId === "accounts") {
@@ -263,12 +278,22 @@ export function App() {
     return () => document.removeEventListener("visibilitychange", visible);
   }, [live]);
   useEffect(() => {
-    if (demo) persistState(state);
+    if (!demo || demoFixturesRef.current) return;
+    let active = true;
+    void loadDemoFixtures().then((mod) => {
+      if (!active) return;
+      demoFixturesRef.current = mod;
+      setState(mod.loadState());
+    });
+    return () => { active = false; };
+  }, []);
+  useEffect(() => {
+    if (demo && demoFixturesRef.current) demoFixturesRef.current.persistState(state);
   }, [state]);
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = preferences.theme;
-    root.dataset.line = "90";
+    root.dataset.line = String(state.api?.maxLevel ?? 90);
     root.dataset.background = preferences.background ? "on" : "off";
     root.dataset.density = preferences.compact ? "compact" : "normal";
     root.style.setProperty(
@@ -277,7 +302,7 @@ export function App() {
     );
     root.style.setProperty("--blur-glass", `${preferences.blur}px`);
     localStorage.setItem(preferenceKey, JSON.stringify(preferences));
-  }, [preferences]);
+  }, [preferences, state.api?.maxLevel]);
   useEffect(() => {
     if (!live) return;
     live.onToast = (text) => setToast({ text, error: false });
@@ -460,9 +485,10 @@ export function App() {
           <a
             href="#inventory"
             className="brand"
+            onMouseEnter={() => preloadSection("inventory")}
             onClick={() => go("inventory")}
           >
-            <img className="brand-image" src="./brand/witch.png" alt="" width="36" height="36" />
+            <img className="brand-image" src="./brand/witch-112.webp" alt="" width="36" height="36" />
             <div>
               <strong>
                 Purple<span>Magic</span>
@@ -494,7 +520,7 @@ export function App() {
           <div className="sidebar-label">玩家管理</div>
           <nav aria-label="主要功能">
             {navigation
-              .filter((n) => !["settings", "system", "inventory", "gm", "mail", "quests"].includes(n.id))
+              .filter((n) => s5a9 ? !["settings", "system", "inventory", "activities", "benefits", "anti-cheat", "characters", "assist", "qq-binding", "login-codes", "gifts"].includes(n.id) : !["settings", "system", "inventory", "gm", "mail", "quests"].includes(n.id))
               .map((n) => {
                 const isActive =
                   section === n.id ||
@@ -505,6 +531,8 @@ export function App() {
                     aria-current={isActive ? "page" : undefined}
                     key={n.id}
                     className={isActive ? "active" : ""}
+                    onMouseEnter={() => preloadSection(n.id)}
+                    onFocus={() => preloadSection(n.id)}
                     onClick={() => go(n.id)}
                   >
                     <n.icon size={18} />
@@ -521,14 +549,23 @@ export function App() {
             <a
               href="#settings"
               className={section === "settings" ? "active" : ""}
+              onMouseEnter={() => preloadSection("settings")}
+              onFocus={() => preloadSection("settings")}
               onClick={() => go("settings")}
             >
               <Megaphone size={18} />
-              公告与下载源
+              {s5a9 ? "游戏公告与广播" : "公告与下载源"}
             </a>
-            <a href="#system" className={section === "system" ? "active" : ""} aria-current={section === "system" ? "page" : undefined} onClick={() => go("system")}>
+            {!s5a9 && <a
+              href="#system"
+              className={section === "system" ? "active" : ""}
+              aria-current={section === "system" ? "page" : undefined}
+              onMouseEnter={() => preloadSection("system")}
+              onFocus={() => preloadSection("system")}
+              onClick={() => go("system")}
+            >
               <Settings2 size={18} />系统设置
-            </a>
+            </a>}
           </nav>
           <div className="sidebar-bottom">
             <div className="source-state">
@@ -808,6 +845,7 @@ export function App() {
               {live && !state.api?.authenticated ? (
                 <LoginPanel />
               ) : live &&
+                !s5a9 &&
                 !live.current &&
                 !["query", "accounts", "characters", "settings", "system", "quests", "mail", "benefits", "activities", "anti-cheat", "qq-binding", "assist", "login-codes", "gifts"].includes(section) ? (
                 <div className="glass content-panel empty-character-panel">
@@ -849,8 +887,17 @@ export function App() {
                   )}
                 </div>
               ) : (
-                <>
-                  {section === "inventory" ? (
+                <ChunkErrorBoundary resetKey={section}>
+                  <Suspense
+                    fallback={
+                      <div className="glass content-panel" role="status">
+                        <LoadingSkeleton rows={4} />
+                      </div>
+                    }
+                  >
+                    {s5a9 && section !== "accounts" ? (
+                      <S5A9Page {...props} section={section} />
+                    ) : section === "inventory" ? (
                     <Inventory {...props} />
                   ) : section === "query" ? (
                     <Dashboard {...props} />
@@ -883,7 +930,8 @@ export function App() {
                   ) : (
                     <Settings {...props} />
                   )}
-                </>
+                  </Suspense>
+                </ChunkErrorBoundary>
               )}
             </div>
             <footer className="page-footer">
@@ -951,29 +999,37 @@ export function App() {
             wide
             onClose={() => setPickCharacter(false)}
           >
-            <PlayerPicker
-              state={state}
-              selection={selection}
-              setSelection={chooseSelection}
-              pickOnly
-              onChoose={selectCharacter}
-              onManageAccount={(id, name) => {
-                setPickCharacter(false);
-                setManageAccount({ id, name });
-              }}
-            />
+            <ChunkErrorBoundary resetKey="picker">
+              <Suspense fallback={<LoadingSkeleton rows={3} />}>
+                <PlayerPicker
+                  state={state}
+                  selection={selection}
+                  setSelection={chooseSelection}
+                  pickOnly
+                  onChoose={selectCharacter}
+                  onManageAccount={(id, name) => {
+                    setPickCharacter(false);
+                    setManageAccount({ id, name });
+                  }}
+                />
+              </Suspense>
+            </ChunkErrorBoundary>
           </Modal>
         )}
         {manageAccount && (
-          <AccountManagerModal
-            accountId={manageAccount.id}
-            accountName={manageAccount.name}
-            state={state}
-            request={request}
-            onClose={() => setManageAccount(null)}
-            onSelectCharacter={selectCharacter}
-            go={go}
-          />
+          <ChunkErrorBoundary resetKey={`account-${manageAccount.id}`}>
+            <Suspense fallback={null}>
+              <AccountManagerModal
+                accountId={manageAccount.id}
+                accountName={manageAccount.name}
+                state={state}
+                request={request}
+                onClose={() => setManageAccount(null)}
+                onSelectCharacter={selectCharacter}
+                go={go}
+              />
+            </Suspense>
+          </ChunkErrorBoundary>
         )}
         {state.api?.pending && !state.api.pending.hidden && <LiveConfirmation pending={state.api.pending} />}
         {receiptPanel && live && <OperationHistory onClose={() => setReceiptPanel(false)} />}
@@ -1217,7 +1273,7 @@ export function App() {
                 <button
                   className="primary"
                   onClick={() => {
-                    setState(initialState());
+                    if (demoFixturesRef.current) setState(demoFixturesRef.current.initialState());
                     setSelection({ accounts: [], characters: [] });
                     setCharacterId("1");
                     setReset(false);

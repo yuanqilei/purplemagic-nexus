@@ -16,11 +16,19 @@ static class ContentCompatibilityChecks
             var p=JsonSerializer.SerializeToUtf8Bytes(value,WireJson.Default.Bootstrap);
             return JsonSerializer.SerializeToUtf8Bytes(new SignedEnvelope(Convert.ToBase64String(p),Convert.ToBase64String(key.SignData(p,HashAlgorithmName.SHA256,RSASignaturePadding.Pss))),CoreJson.Default.SignedEnvelope);
         }
-        foreach(var p in new[]{approved,approved with{PvfSha256=new string('f',64)},approved with{ExeSha256=new string('9',64)}})
+        // S5A3 V221 Pack A (NoSwordGhost), paired by deploy/docker/manage.py.
+        var packA = approved with {
+            ExeSha256 = "ce8680879abcf64c0a3687b85074fb9a9b5d7a9ddef5e3b3ca5e469b47986f7f",
+            PvfSha256 = "ed30844bd08c5652dc83d28acedc3ff5e2e7879fc2b47e2165737ba80cdadf19"
+        };
+        foreach(var p in new[]{approved,packA,approved with{PvfSha256=new string('f',64)},approved with{ExeSha256=new string('9',64)}})
         {
             var bytes=Sign(Release(p,2));var verified=Trust.Verify(bytes,root);
             check(verified.Profile.ChannelHistory!.Adapter==NativeChannelHistory.AdapterId && verified.Profile.MinimumLauncherVersion==LauncherEngine.VersionText,"signed adapter and minimum version survive AOT metadata");
             check(LauncherEngine.SupportsContent(verified.Profile),"new signed EXE/PVF pair reuses installed adapter");
+            if (p == packA)
+                check(verified.Profile.ExeSha256 == packA.ExeSha256 && verified.Profile.PvfSha256 == packA.PvfSha256 &&
+                      !verified.Profile.ClientSpec.IsS5A9, "V221 Pack A signed S5A3 identities preserved");
             var state=Path.Combine(temp,"content-contract-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(state);File.WriteAllBytes(Path.Combine(state,"bootstrap.json"),bytes);
             using var engine=new LauncherEngine(root,state);
             check(!engine.State.HasLauncherUpdate,"resource identity changes do not require same-version launcher replacement");

@@ -24,6 +24,7 @@ import (
 )
 
 type config struct {
+	CatalogMode      string             `json:"catalogMode,omitempty"`
 	QueuePath        string             `json:"queuePath"`
 	SessionStorePath string             `json:"sessionStorePath,omitempty"`
 	Listen           string             `json:"listen"`
@@ -53,7 +54,14 @@ func readConfig(path string) (config, error) {
 	if d.Decode(&c) != nil || d.Decode(new(any)) != io.EOF {
 		return c, errors.New("invalid GM service config")
 	}
-	for _, addr := range []string{c.Listen, c.CatalogListen} {
+	if c.CatalogMode != "" && c.CatalogMode != "local" && c.CatalogMode != "remote" {
+		return c, errors.New("invalid catalog mode")
+	}
+	listeners := []string{c.Listen, c.CatalogListen}
+	if c.CatalogMode == "remote" {
+		listeners = []string{c.Listen}
+	}
+	for _, addr := range listeners {
 		host, _, e := net.SplitHostPort(addr)
 		ip := net.ParseIP(host)
 		if e != nil || ip == nil || !ip.IsLoopback() {
@@ -61,8 +69,17 @@ func readConfig(path string) (config, error) {
 		}
 	}
 	u, e := url.Parse(c.PublicOrigin)
-	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(c.LoginKeySHA256) != 64 || len(c.CatalogToken) < 32 || c.ScanSeconds < 5 || c.ScanSeconds > 3600 {
+	if e != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || len(c.LoginKeySHA256) != 64 {
 		return c, errors.New("invalid GM service identity or schedule")
+	}
+	if c.CatalogMode != "remote" && (len(c.CatalogToken) < 32 || c.ScanSeconds < 5 || c.ScanSeconds > 3600) {
+		return c, errors.New("invalid GM catalog identity or schedule")
+	}
+	if c.CatalogMode == "remote" && c.ScanEnabled {
+		return c, errors.New("remote catalogs do not support benefit scheduling")
+	}
+	if c.CatalogMode == "remote" && c.SessionStorePath == "" {
+		return c, errors.New("remote console requires sessionStorePath")
 	}
 	return c, nil
 }
@@ -81,9 +98,14 @@ func run(ctx context.Context, path string) error {
 	if e != nil {
 		return e
 	}
+	// Keep GMService idle keep-alive sockets strictly below PlayerGateway's 30s IdleTimeout.
+	c.Gateway.IdleConnTimeout = 20 * time.Second
 	peer, e := servicehttp.New(c.Gateway)
 	if e != nil {
 		return e
+	}
+	if c.CatalogMode == "remote" {
+		return runRemote(ctx, c, peer)
 	}
 	if c.PVFModeStatePath == "" {
 		c.PVFModeStatePath = c.QueuePath + ".pvf-mode.json"
@@ -106,11 +128,11 @@ func run(ctx context.Context, path string) error {
 		return e
 	}
 	queue.ConfigureBenefitReconciliation(c.ScanEnabled)
-	handlers := []http.Handler{s.ExternalHandler(c.WebRoot, c.PublicOrigin, peer, queue), s.CatalogHandler(c.CatalogToken)}
-	servers := make([]*http.Server, 0, 2)
-	failures := make(chan error, 3)
 	workerCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	handlers := []http.Handler{s.ExternalHandlerContext(workerCtx, c.WebRoot, c.PublicOrigin, peer, queue), s.CatalogHandler(c.CatalogToken)}
+	servers := make([]*http.Server, 0, 2)
+	failures := make(chan error, 3)
 	for i, addr := range []string{c.Listen, c.CatalogListen} {
 		srv := &http.Server{Addr: addr, Handler: handlers[i], ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Second, WriteTimeout: 45 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 16 << 10}
 		ln, e := net.Listen("tcp", addr)

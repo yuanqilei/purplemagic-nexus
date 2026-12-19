@@ -22,6 +22,7 @@ if (args.Length == 3 && args[0] == "--anticheat-check") {
 }
 #endif
 
+if (args is ["--s5a9-process-fixture"]) { Console.WriteLine("ready"); Console.Out.Flush(); Console.ReadLine(); return; }
 if (args.Length > 0 && args[0] == "--diagnostic-observer") { Environment.Exit(await Dnf90.Launcher.Diagnostics.DiagnosticObserver.Run(args)); return; }
 if (args.Length == 2 && args[0] == "--diagnostic-crash-check") {
     Directory.CreateDirectory(args[1]);
@@ -55,6 +56,8 @@ if (args.Length == 2 && args[0] == "--doctor-check") {
 if (args.Length == 1 && args[0] == "--diagnostic-process-child") { DiagnosticChecks.ProcessChild(); return; }
 if (args.Length == 1 && args[0] == "--socket-fixture-child") { await DiagnosticsChecks.SocketFixtureChild(); return; }
 
+if (args is ["--transparent-download-check", var transferRoot]) { var count = 0; await TransparentDownloadChecks.Run(transferRoot, (ok, label) => { if (!ok) throw new Exception(label); count++; Console.WriteLine("PASS " + label); }); Console.WriteLine($"{count} transparent download checks passed"); return; }
+
 if (args is ["--directlink-check", var directRoot]) { Directory.CreateDirectory(directRoot); var count = 0; await DirectLinkChecks.Run(directRoot, (ok, label) => { if (!ok) throw new Exception(label); count++; Console.WriteLine("PASS " + label); }); Console.WriteLine($"{count} directlink checks passed"); return; }
 
 var passed = 0;
@@ -75,9 +78,11 @@ try
     LocalDataRootChecks.Run(temp, Check);
     LegacyPreferencesMigrationChecks.Run(temp, root, Check);
     await ClientDirectoryChecks.Run(temp, root, Check);
+    await S5A9EngineChecks.Run(temp, Check);
     await CloudHostChecks.Run(temp, Check);
     await LauncherBundleDownloadChecks.Run(temp, root, Check);
     await ContentDirectDownloadChecks.Run(temp, root, Check);
+    await TransparentDownloadChecks.Run(temp, Check);
     await GameConfigurationChecks.Run(temp, root, Check, RejectAsync);
     await AutomaticUpdateChecks.Run(temp, root, Check);
     BundleFailureChecks.Run(temp, Check);

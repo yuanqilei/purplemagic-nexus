@@ -1,4 +1,5 @@
 import { isDirectCommand } from "../domain";
+import { backendMetadata } from "./backend";
 import type {
   Account,
   Character,
@@ -59,7 +60,7 @@ export function characterDTO(v: DTO, previous?: Character): Character {
     growType: v.growType,
     level: v.level,
     online: previous?.online ?? null,
-    gold: previous?.gold ?? NaN,
+    gold: v.gold != null ? safeNumber(v.gold) : previous?.gold ?? NaN,
     sp: previous?.sp ?? NaN,
     tp: previous?.tp ?? NaN,
   };
@@ -261,6 +262,7 @@ export class ConsoleAPI {
   async boot() {
     try {
       const cap = await this.http.capabilities();
+	  Object.assign(this.meta, backendMetadata(cap));
       this.meta.features = {
         ...cap.features,
         backgroundMail: !!cap.backgroundMail,
@@ -269,19 +271,27 @@ export class ConsoleAPI {
       this.meta.authenticated = true;
       this.meta.error = "";
       this.meta.errorCode = undefined;
+      if (cap.features["system.settings"]) {
+        const cachedSettings = this.http.peek<{ carbonMode: boolean }>("/api/v1/settings/system");
+        if (cachedSettings?.data) this.meta.systemSettings = cachedSettings.data;
+      }
       this.restore();
       this.publish();
-      if (cap.features["system.settings"]) await this.guard(() => this.systemSettings());
+      const startupJobs: Promise<unknown>[] = [];
+      if (cap.features["system.settings"]) {
+        startupJobs.push(this.guard(() => this.systemSettings()));
+      }
       if (!this.current && this.restoredCharacterId) {
         const savedId = this.restoredCharacterId;
         this.restoredCharacterId = "";
-        try {
-          await this.select(savedId);
-        } catch {
-          this.current = "";
-          this.persistCharacterContext();
-        }
+        startupJobs.push(
+          this.select(savedId, { cancelExisting: false }).catch(() => {
+            if (this.current === savedId) this.current = "";
+            this.persistCharacterContext();
+          }),
+        );
       }
+      if (startupJobs.length) await Promise.all(startupJobs);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         this.meta.authenticated = false;
@@ -294,6 +304,7 @@ export class ConsoleAPI {
   }
   async login(key: string, remember = true) {
     const cap = await this.http.login(key, remember);
+	Object.assign(this.meta, backendMetadata(cap));
     this.meta.features = {
       ...cap.features,
       backgroundMail: !!cap.backgroundMail,
@@ -303,25 +314,34 @@ export class ConsoleAPI {
     this.meta.authReady = true;
     this.meta.error = "";
     this.meta.errorCode = undefined;
+    if (cap.features["system.settings"]) {
+      const cachedSettings = this.http.peek<{ carbonMode: boolean }>("/api/v1/settings/system");
+      if (cachedSettings?.data) this.meta.systemSettings = cachedSettings.data;
+    }
     this.restore();
     this.publish();
-    if (cap.features["system.settings"]) await this.guard(() => this.systemSettings());
+    const startupJobs: Promise<unknown>[] = [];
+    if (cap.features["system.settings"]) {
+      startupJobs.push(this.guard(() => this.systemSettings()));
+    }
     if (!this.current && this.restoredCharacterId) {
       const savedId = this.restoredCharacterId;
       this.restoredCharacterId = "";
-      try {
-        await this.select(savedId);
-      } catch {
-        this.current = "";
-        this.persistCharacterContext();
-      }
+      startupJobs.push(
+        this.select(savedId, { cancelExisting: false }).catch(() => {
+          if (this.current === savedId) this.current = "";
+          this.persistCharacterContext();
+        }),
+      );
     }
+    if (startupJobs.length) await Promise.all(startupJobs);
   }
   async logout() {
     await this.http.raw("/api/auth/logout", "POST", {});
     try {
       if (typeof sessionStorage !== "undefined") {
         sessionStorage.removeItem("purplemagic-character-context-v1");
+		 sessionStorage.removeItem("purplemagic-s5a9-operation-v1");
       }
     } catch {}
     this.restoredCharacterId = "";
@@ -484,6 +504,7 @@ export class ConsoleAPI {
     accountId = "",
     online = "all",
   ) {
+	if (this.meta.gameLine === "s5a9") online = "all";
     const signal = this.signal("directory");
     const old = this.meta.directory;
     const cursor =
@@ -916,9 +937,11 @@ export class ConsoleAPI {
     this.meta.accountPanel = undefined;
     this.publish();
   }
-  async select(id: string) {
-    this.http.cancelReads();
-    this.controllers.forEach((c) => c.abort());
+  async select(id: string, options?: { cancelExisting?: boolean }) {
+    if (options?.cancelExisting !== false) {
+      this.http.cancelReads();
+      this.controllers.forEach((c) => c.abort());
+    }
     const signal = this.signal("selection");
     const keptTab = (this.meta.inventory?.tab || "bag") as InventoryTab;
     this.current = id;
@@ -1031,6 +1054,10 @@ export class ConsoleAPI {
     this.publish();
     if (!this.meta.authenticated) return;
     if (refresh) this.http.clearCache();
+	if (this.meta.gameLine === "s5a9") {
+	  if (refresh) { this.meta.resources.nativeRefresh = { revision: Number(this.meta.resources.nativeRefresh?.revision || 0) + 1 }; this.publish(); }
+	  return;
+	}
     if (refresh && section === "inventory")
       await this.inventory(this.meta.inventory.tab as InventoryTab);
     else if (refresh && section === "mail")
@@ -1369,9 +1396,20 @@ export class ConsoleAPI {
   }
   async systemSettings(enabled?: boolean) {
     const signal = this.signal("systemSettings");
-    const data = enabled === undefined
-      ? (await this.http.get<{carbonMode:boolean}>("/api/v1/settings/system", signal)).data
-      : await this.http.post<{carbonMode:boolean}>("/api/v1/settings/system", {carbonMode:enabled});
+    if (enabled === undefined) {
+      await this.http.observe<{ carbonMode: boolean }>(
+        "/api/v1/settings/system",
+        signal,
+        ({ data }) => {
+          if (!signal.aborted) {
+            this.meta.systemSettings = data;
+            this.publish();
+          }
+        },
+      );
+      return;
+    }
+    const data = await this.http.post<{ carbonMode: boolean }>("/api/v1/settings/system", { carbonMode: enabled });
     if (!signal.aborted) { this.meta.systemSettings = data; this.publish(); }
   }
   async premium() {

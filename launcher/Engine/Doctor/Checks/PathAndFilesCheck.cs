@@ -9,11 +9,11 @@ internal static class PathAndFilesCheck
     internal static DoctorCard PathCheck(DoctorContext c)
     {
         const string id="01_path", title="运行与客户端路径";
-        var resolution=ClientDirectoryDiscovery.Resolve(c.ClientDirectory);
+        var resolution=ClientDirectoryDiscovery.Resolve(c.ClientDirectory, spec: c.Profile.ClientSpec);
         if (!resolution.IsValid) return DoctorText.Card(id,title,"error",ClientDirectoryDiscovery.DescribeInvalid(resolution)+" "+c.Paths.Warnings);
         try {
             SafeFiles.NoLinks(resolution.Path);
-            foreach(var name in new[]{"DNF.exe","Script.pvf"}) if(File.Exists(Path.Combine(resolution.Path,name))&&(File.GetAttributes(Path.Combine(resolution.Path,name))&FileAttributes.ReadOnly)!=0)throw new IOException();
+            foreach(var name in new[]{c.Profile.ClientSpec.ExecutableName,"Script.pvf"}) if(File.Exists(Path.Combine(resolution.Path,name))&&(File.GetAttributes(Path.Combine(resolution.Path,name))&FileAttributes.ReadOnly)!=0)throw new IOException();
             if(!OperatingSystem.IsWindows())return DoctorText.Skip(id,title,"当前系统不支持 Windows 目录权限检查。");
             // Open existing directory with FILE_ADD_FILE access. This checks the
             // effective ACL without creating a probe file in a read-only scan.
@@ -30,10 +30,12 @@ internal static class PathAndFilesCheck
     internal static DoctorCard Files(DoctorContext c,CancellationToken token)
     {
         const string id="02_files", title="核心文件完整性";
+        try { c.Profile.ClientSpec.VerifyIsolation(c.ClientDirectory); }
+        catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException) { return DoctorText.Card(id,title,"error",error.Message,"repair_client"); }
         var cached=true;
         var reportPath=System.IO.Path.Combine(c.StateRoot,"content-check.txt"); SafeFiles.NoLinks(reportPath);
         var report=File.Exists(reportPath)&&new FileInfo(reportPath).Length<1024*1024?File.ReadAllText(reportPath,Encoding.UTF8):"";
-        foreach(var name in new[]{"DNF.exe","Script.pvf"}) {
+        foreach(var name in new[]{c.Profile.ClientSpec.ExecutableName,"Script.pvf"}) {
             token.ThrowIfCancellationRequested();
             var path=SafeFiles.Target(c.ClientDirectory,name); var file=new FileInfo(path);
             var expected=c.Content?.Files.FirstOrDefault(x=>x.Path.Equals(name,StringComparison.OrdinalIgnoreCase));
@@ -45,7 +47,9 @@ internal static class PathAndFilesCheck
         }
         if(File.Exists(System.IO.Path.Combine(c.ClientDirectory,".dnf90-update","journal.json")))
             return DoctorText.Card(id,title,"warning","存在未完成更新事务，请先恢复。","clean_cache");
-        return DoctorText.Card(id,title,"warning",cached?"大小正常，有上次校验记录；当前摘要尚未深度复核。":"大小快速检查通过；尚无可复用的签名校验记录。","repair_client");
+        return cached
+            ? DoctorText.Card(id,title,"passed","核心文件大小正常，与上次签名校验记录一致；如需深度复核摘要可按需执行修复。","repair_client")
+            : DoctorText.Card(id,title,"info","大小快速检查通过；尚无可复用的上次签名校验记录，可按需运行修复深度复核。","repair_client");
     }
     [DllImport("kernel32.dll",EntryPoint="CreateFileW",CharSet=CharSet.Unicode,SetLastError=true)]
     private static extern SafeFileHandle CreateFile(string path,uint access,uint share,nint security,uint creation,uint flags,nint template);

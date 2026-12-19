@@ -129,7 +129,13 @@ class _PreviewHomeState extends State<PreviewHome> {
   final account = TextEditingController(),
       password = TextEditingController(),
       confirmation = TextEditingController();
-  int accountTab = 0;
+  int _accountTab = 0;
+  int get accountTab => (_accountTab == 1 && !model.registrationEnabled) ||
+          (_accountTab == 2 && !model.passwordChangeEnabled) ||
+          (_accountTab == 3 && !model.qqBindingEnabled)
+      ? 0
+      : _accountTab;
+  set accountTab(int value) => _accountTab = value;
   bool get registering => accountTab == 1;
   bool remember = true, submitting = false, securityBusy = false;
   int category = 0, featured = 0;
@@ -182,6 +188,10 @@ class _PreviewHomeState extends State<PreviewHome> {
 
   Future<void> _beginUpdate() async {
     if (await model.beginUpdate() && mounted) await windowAction('close');
+  }
+
+  Future<void> _useBackupDownload() async {
+    if (await model.useBackupDownload() && mounted) await windowAction('close');
   }
 
   Future<void> _setAutoUpdate(bool enabled) async {
@@ -306,9 +316,9 @@ class _PreviewHomeState extends State<PreviewHome> {
                 borderRadius: BorderRadius.circular(22),
                 border: Border.all(color: const Color(0x20ffffff)),
               ),
-              child: const Text(
-                '90 级  ·  阿拉德冒险',
-                style: TextStyle(
+              child: Text(
+                '${model.serverProfile == 's5a9' ? '95' : '90'} 级  ·  阿拉德冒险',
+                style: const TextStyle(
                   fontSize: 11,
                   color: Color(0xffe5ddef),
                   letterSpacing: 1.5,
@@ -659,7 +669,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                   compact: true,
                 ),
               ),
-              Expanded(
+              if (model.registrationEnabled) Expanded(
                 child: _tab(
                   '账号注册',
                   accountTab == 1,
@@ -667,7 +677,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                   compact: true,
                 ),
               ),
-              Expanded(
+              if (model.passwordChangeEnabled) Expanded(
                 child: _tab(
                   '修改密码',
                   accountTab == 2,
@@ -757,7 +767,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                     ),
                   ),
                   const Spacer(),
-                  _link(
+                  if (model.registrationEnabled) _link(
                     registering ? '已有账号？去登录' : '还没有账号？注册',
                     () => _mode(!registering),
                   ),
@@ -956,7 +966,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                 style: const TextStyle(fontSize: 11, color: Color(0xffd3cbdc)),
               ),
             ),
-            if (!model.busy && model.phase != UpdatePhase.paused)
+            if (model.updatesEnabled && !model.busy && model.phase != UpdatePhase.paused)
               _link(
                 model.hasLauncherUpdate
                     ? '更新登录器'
@@ -973,6 +983,14 @@ class _PreviewHomeState extends State<PreviewHome> {
                 model.pauseOrResume,
                 key: 'pause-update',
               ),
+            if (model.updatesEnabled &&
+                (model.hasUpdate || model.hasLauncherUpdate) &&
+                model.downloadSourcePreference != 'backup' &&
+                (model.phase == UpdatePhase.paused ||
+                    model.phase == UpdatePhase.error ||
+                    model.phase == UpdatePhase.downloading &&
+                        model.downloadBytesPerSec < 65536))
+              _link('切换备用源', _useBackupDownload, key: 'backup-download'),
           ],
         ),
         const SizedBox(height: 9),
@@ -996,7 +1014,7 @@ class _PreviewHomeState extends State<PreviewHome> {
           message: model.message,
           child: Text(
             model.total > 0 && !model.canLogin
-                ? '${(model.downloaded / 1048576).toStringAsFixed(1)} / ${(model.total / 1048576).toStringAsFixed(1)} MiB · ${model.message}'
+                ? '${(model.downloaded / 1048576).toStringAsFixed(1)} / ${(model.total / 1048576).toStringAsFixed(1)} MiB · ${model.transferDetails.isEmpty ? '' : '${model.transferDetails} · '}${model.message}'
                 : model.message,
             key: const Key('main-status-message'),
             maxLines: 1,
@@ -1094,6 +1112,7 @@ class _PreviewHomeState extends State<PreviewHome> {
     child: Text(text, style: const TextStyle(fontSize: 10)),
   );
   void _mode(bool value) {
+    if (value && !model.registrationEnabled) return;
     if (!submitting && !securityBusy) {
       setState(() {
         accountTab = value ? 1 : 0;
@@ -1105,7 +1124,7 @@ class _PreviewHomeState extends State<PreviewHome> {
   }
 
   void _accountSecurity(bool changing) {
-    if (submitting || securityBusy || (!changing && !model.qqBindingEnabled)) {
+    if (submitting || securityBusy || (changing && !model.passwordChangeEnabled) || (!changing && !model.qqBindingEnabled)) {
       return;
     }
     setState(() {
@@ -1430,20 +1449,69 @@ class _PreviewHomeState extends State<PreviewHome> {
                         ),
                       ],
                     ),
-                    SwitchListTile(
-                      key: const Key('auto-update'),
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('自动更新', style: TextStyle(fontSize: 13)),
-                      subtitle: const Text(
-                        '启动时更新登录器和客户端文件，登录器更新后自动重启',
-                        style: TextStyle(fontSize: 11, color: muted),
+                    if (model.updatesEnabled) ...[
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final entry in const {
+                            'auto': '自动',
+                            'primary': '天翼优先',
+                            'backup': '百度备用',
+                          }.entries)
+                            ChoiceChip(
+                              key: Key('download-source-${entry.key}'),
+                              label: Text(
+                                entry.value,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              selected:
+                                  model.downloadSourcePreference == entry.key,
+                              onSelected: model.busy || !model.connected
+                                  ? null
+                                  : (_) => model.preferences(
+                                      downloadSource: entry.key,
+                                    ),
+                            ),
+                        ],
                       ),
-                      value: model.autoUpdate,
-                      onChanged: model.busy || !model.connected
-                          ? null
-                          : _setAutoUpdate,
-                      activeThumbColor: gold,
-                    ),
+                      SwitchListTile(
+                        key: const Key('cloud-download-proxy'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          '云盘下载遵循系统代理',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                        subtitle: const Text(
+                          '仅用于云盘下载，账号登录保持直连',
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                        value: model.useSystemProxyForCloudDownload,
+                        onChanged: model.busy || !model.connected
+                            ? null
+                            : (v) => model.preferences(cloudProxy: v),
+                        activeThumbColor: gold,
+                      ),
+                    ],
+                    if (model.updatesEnabled)
+                      SwitchListTile(
+                        key: const Key('auto-update'),
+                        contentPadding: EdgeInsets.zero,
+                        title: const Text(
+                          '自动更新',
+                          style: TextStyle(fontSize: 13),
+                        ),
+                        subtitle: const Text(
+                          '启动时更新登录器和客户端文件，登录器更新后自动重启',
+                          style: TextStyle(fontSize: 11, color: muted),
+                        ),
+                        value: model.autoUpdate,
+                        onChanged: model.busy || !model.connected
+                            ? null
+                            : _setAutoUpdate,
+                        activeThumbColor: gold,
+                      ),
                     SwitchListTile(
                       key: const Key('reduced-effects'),
                       contentPadding: EdgeInsets.zero,
@@ -1536,7 +1604,7 @@ class _PreviewHomeState extends State<PreviewHome> {
                       style: TextStyle(fontSize: 11, color: muted, height: 1.7),
                     ),
                     const SizedBox(height: 16),
-                    SizedBox(
+                    if (model.updatesEnabled) SizedBox(
                       width: double.infinity,
                       child: OutlinedButton(
                         key: const Key('settings-check-update'),

@@ -46,7 +46,7 @@ type persisted struct {
 type Hub struct {
 	bridgeLimiter *bridgeLimiter
 	openlist      *openlistdelivery.Resolver
-	baidu         *baidudelivery.Resolver
+	baidu         baiduArtifactResolver
 	cfg           Config
 	key           *rsa.PrivateKey
 	profile       Profile
@@ -160,7 +160,7 @@ func New(c Config) (*Hub, error) {
 	}
 	// A changed deployment profile must be published deliberately, not silently
 	// paired with content approved for a different EXE/PVF.
-	if h.state.Published.Profile.ExeSHA256 != p.ExeSHA256 || h.state.Published.Profile.PvfSHA256 != p.PvfSHA256 {
+	if h.state.Published.Profile.clientProfile() != p.clientProfile() || h.state.Published.Profile.RegistrationURL != p.RegistrationURL || h.state.Published.Profile.RegistrationCertificateSHA256 != p.RegistrationCertificateSHA256 || h.state.Published.Profile.ExeSHA256 != p.ExeSHA256 || h.state.Published.Profile.PvfSHA256 != p.PvfSHA256 {
 		return nil, errors.New("approved profile changed: migrate publication state explicitly")
 	}
 	if c.Baidu != nil {

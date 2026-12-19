@@ -1,5 +1,5 @@
 import { LoadingSkeleton } from "../Loading";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Mail, ArrowUpRight, Users, UserRound, Search, Backpack, Shield, WandSparkles, Settings2, Clock3 } from "lucide-react";
 import { useLive } from "../api/context";
 import { LoadMore } from "../api/controls";
@@ -326,13 +326,21 @@ export function Players(props: PageProps & { accountMode?: boolean; fixedMode?: 
   const mode = fixedMode ?? modeState;
   const [crossCharacters, setCrossCharacters] = useState<Character[]>([]);
 
+  const prevQueryRef = useRef<{ mounted: boolean; q: string }>({ mounted: false, q });
+
   useEffect(() => {
     writeDirectoryMemory(live, { mode, q, accountId: accountScope, online });
     if (!live) return;
-    const timer = setTimeout(
-      () => void live.guard(() => live.directory(mode, q, false, accountScope, online)),
-      220,
-    );
+    const isTypingQuery = prevQueryRef.current.mounted && prevQueryRef.current.q !== q;
+    prevQueryRef.current = { mounted: true, q };
+    const run = () => void live.guard(() => live.directory(mode, q, false, accountScope, online));
+    if (!isTypingQuery) {
+      run();
+      return () => {
+        live.cancelScope("directory");
+      };
+    }
+    const timer = setTimeout(run, 220);
     return () => {
       clearTimeout(timer);
       live.cancelScope("directory");
@@ -471,7 +479,8 @@ export function Players(props: PageProps & { accountMode?: boolean; fixedMode?: 
         {fixedMode !== "accounts" && (
           <select
             aria-label="在线状态"
-            value={online}
+            disabled={state.api?.gameLine === "s5a9"}
+            value={state.api?.gameLine === "s5a9" ? "all" : online}
             onChange={(e) => {
               setOnline(e.target.value);
               if (e.target.value !== "all" && !fixedMode) setMode("characters");
