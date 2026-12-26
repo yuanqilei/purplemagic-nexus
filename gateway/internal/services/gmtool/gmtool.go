@@ -75,7 +75,9 @@ type Config struct {
 	// WWWRoot 非空时优先从磁盘读取前端文件，便于调试。
 	WWWRoot string
 	// ItemIndexCachePath 非空时把 PVF 物品索引缓存到该文件。
-	ItemIndexCachePath string
+	ItemIndexCachePath  string
+	IconBasePackPath    string
+	IconOverlayPackPath string
 	// PVFPath / DatabaseLabel 只用于状态栏展示。
 	PVFPath       string
 	DatabaseLabel string
@@ -138,6 +140,7 @@ type Server struct {
 	failures   map[string][]time.Time
 	grants     map[string]grantRecord
 
+	icons        consoleIcons
 	items        *itemIndex
 	pvf          *pvfCache
 	quotaNow     func() time.Time
@@ -182,7 +185,7 @@ func newServer(cfg Config, deps Deps, managed bool) (*Server, error) {
 		if err != nil {
 			return nil, errors.New("GM database configuration invalid")
 		}
-		db.SetMaxOpenConns(16)
+		db.SetMaxOpenConns(32)
 		db.SetMaxIdleConns(16)
 		db.SetConnMaxLifetime(15 * time.Minute)
 		db.SetConnMaxIdleTime(5 * time.Minute)
@@ -261,6 +264,7 @@ func (s *Server) Stop() error {
 	}
 	var err error
 	s.stopOnce.Do(func() {
+		defer s.icons.close()
 		if s.http != nil {
 			ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 			defer cancel()

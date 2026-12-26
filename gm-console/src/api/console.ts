@@ -1,4 +1,4 @@
-import { isDirectCommand } from "../domain";
+import { isDirectCommand, itemRarities } from "../domain";
 import { backendMetadata } from "./backend";
 import type {
   Account,
@@ -48,6 +48,7 @@ const jobNames = [
   "守护者",
   "魔枪士",
   "女圣职者",
+  "枪剑士",
 ];
 export function characterDTO(v: DTO, previous?: Character): Character {
   return {
@@ -77,8 +78,7 @@ export function accountDTO(v: DTO, previous?: Account): Account {
   };
 }
 export function itemDTO(v: DTO, c: Character, tab: InventoryTab): Item {
-  const a = v.attributes || {},
-    rarities = ["普通", "高级", "稀有", "神器", "史诗", "传说"] as const;
+  const a = v.attributes || {};
   return {
     key: `${c.id}/${v.container}/${v.slot}`,
     characterId: c.id,
@@ -113,7 +113,7 @@ export function itemDTO(v: DTO, c: Character, tab: InventoryTab): Item {
                         : v.container === "consumables"
                           ? "消耗品"
                           : "材料"),
-    rarity: rarities[v.rarity] || "普通",
+    rarity: itemRarities[v.rarity] || "未标注",
     count: safeNumber(v.count),
     level: v.minimumLevel ?? 0,
     enhance:
@@ -1620,18 +1620,37 @@ export class ConsoleAPI {
       // Transient network jitter or abort during background auto-refresh is silently ignored.
     }
   }
-  async balances(names = ["gold", "currency"]) {
+  async balances(names = ["gold", "currency"], accountId?: string) {
     const id = this.current, c = this.state.characters.find(c => c.id === id);
-    if (!c) return;
+    const walletAccountId = accountId || c?.accountId;
+    if (!c && !walletAccountId) return;
     const signal = this.signal("balances");
     await Promise.all(names.map(async name => {
       if (!this.meta.features[name + ".read"]) return;
-      const path = name === "gold" ? `characters/${segment(id)}/gold` : `accounts/${segment(c.accountId)}/currency`;
+      if (name === "gold" && !c) return;
+      if (name === "currency" && !walletAccountId) return;
+      const path = name === "gold" ? `characters/${segment(id)}/gold` : `accounts/${segment(walletAccountId!)}/currency`;
       const {data} = await this.http.get(`/api/v1/${path}`, signal);
-      if (signal.aborted || this.current !== id) return;
-      this.meta.resources[name] = data;
-      if (name === "gold") this.patch({characters:this.state.characters.map(c => c.id === id ? {...c, gold:safeNumber(data.balance)} : c)});
-      else this.patch({accounts:this.state.accounts.map(a => a.id === c.accountId ? {...a, points:safeNumber(data.balance), rawPoints:data.balance} : a)});
+      if (signal.aborted || (name === "gold" && this.current !== id)) return;
+      if (name === "gold") {
+        this.meta.resources[name] = data;
+        this.patch({characters:this.state.characters.map(c => c.id === id ? {...c, gold:safeNumber(data.balance)} : c)});
+      } else {
+        if (this.current === id && c?.accountId === walletAccountId) this.meta.resources[name] = data;
+        const panel = this.meta.accountPanel;
+        if (panel && panel.accountId === walletAccountId) {
+          this.meta.accountPanel = {
+            accountId: panel.accountId,
+            loading: panel.loading,
+            error: panel.error,
+            currency: data,
+            account: panel.account ? {...panel.account, points:safeNumber(data.balance), rawPoints:data.balance} : undefined,
+            premium: panel.premium,
+            adventureName: panel.adventureName,
+          };
+        }
+        this.patch({accounts:this.state.accounts.map(a => a.id === walletAccountId ? {...a, points:safeNumber(data.balance), rawPoints:data.balance} : a)});
+      }
     }));
   }
   async growth(names = ["level", "skillPoints", "profession", "adventure"]) {
@@ -1733,6 +1752,7 @@ export class ConsoleAPI {
           recipients: [],
           revision: v.revision,
           scopeLabel: v.scope === "account" ? "每账号一次" : "每角色一次",
+          item: v.reward.attachments?.[0] && { id: v.reward.attachments[0].itemId, name: v.itemName, count: Number(v.reward.attachments[0].count), enhance: 0 },
           rewardSummary: [
             v.reward.cera
               ? `点券 ${Number(v.reward.cera).toLocaleString()}`
@@ -1897,6 +1917,7 @@ export class ConsoleAPI {
       ...page.rows.map((n:DTO)=>({...n,format:n.format || "text",sourceRevision:page.revision,published:true})),
     ]});
   }
+  onMailDelivered?: (pending: Pending) => void;
   async prepare(command: Command, selection: Selection, hidden = false) {
     if (this.meta.busy) return;
     this.archivePending();
@@ -1912,6 +1933,7 @@ export class ConsoleAPI {
       this.meta.pending = p;
       this.lastPrepared = { id: p.id, command, selection };
       this.persistPending();
+      return p;
     } catch (e) {
       if (e instanceof ApiError && e.code === "character_online") {
         this.lastBlockedPreview = { command, selection };
@@ -2262,6 +2284,14 @@ export class ConsoleAPI {
     try {
       await executeOperation(this, p);
       p.completed = true;
+      if (p.mail && p.steps.every(step => step.path === "/api/v1/mail/send")) {
+        const receipts: DTO[] = this.meta.resources.directReceipts?.rows || [];
+        this.meta.resources.directReceipts = { rows: [{
+          id: p.id, target: p.target, summary: p.summary, items: p.mail.items,
+          at: new Date().toISOString(), results: p.steps.map(step => step.result),
+        }, ...receipts].slice(0, 20) };
+        this.onMailDelivered?.(p);
+      }
       if (p.draftId) {
         const drafts = JSON.parse(
           sessionStorage.getItem("purplemagic-news-drafts-v1") || "[]",
