@@ -114,8 +114,7 @@ internal static class DiagnosticContextChecks
             "known context fields enforce type and reason grammar independently of wire validation");
         check(Directory.GetFiles(root).All(path => !DiagnosticChecks.Text(path).Contains("DO-NOT-PERSIST")), "no unknown credential payload reaches disk");
         var script = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../scripts/analyze_diagnostics.py"));
-        var analyzerStart = new ProcessStartInfo("python") { ArgumentList = { script, exported.Path }, RedirectStandardOutput = true, RedirectStandardError = true, StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, UseShellExecute = false, CreateNoWindow = true };
-        analyzerStart.Environment["PYTHONIOENCODING"] = "utf-8";
+        var analyzerStart = TestPythonCommand.CreateStartInfo(script, exported.Path);
         using var analyzer = Process.Start(analyzerStart)!;
         var output = await analyzer.StandardOutput.ReadToEndAsync(); var error = await analyzer.StandardError.ReadToEndAsync(); await analyzer.WaitForExitAsync();
         check(analyzer.ExitCode == 0, "real exported doctor schema 6 accepted by analyzer: " + error);
@@ -140,16 +139,14 @@ internal static class DiagnosticContextChecks
         var names = new SubjectAlternativeNameBuilder(); names.AddIpAddress(IPAddress.Loopback);
         request.CertificateExtensions.Add(names.Build());
         using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
-        using var certificate = new X509Certificate2(generated.Export(X509ContentType.Pfx));
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var endpoint = "https://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
-        var profile = new PlayerProfile(endpoint, Convert.ToHexString(SHA256.HashData(certificate.RawData)), "", "", "", 0, "", "", "");
+        using var listener = new LoopbackTlsServer(generated);
+        var endpoint = "https://127.0.0.1:" + listener.Port;
+        var profile = new PlayerProfile(endpoint, Convert.ToHexString(SHA256.HashData(listener.CertificateRawData)), "", "", "", 0, "", "", "");
         var grant = new DiagnosticGrant(1, reply.Correlation_id, new('a', 64), DateTimeOffset.UtcNow.AddMinutes(1).ToString("O"));
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         var server = Task.Run(async () => {
-            using var tcp = await listener.AcceptTcpClientAsync(timeout.Token);
-            using var stream = new SslStream(tcp.GetStream());
-            await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, timeout.Token);
+            using var conn = await listener.AcceptAsync(timeout.Token);
+            var stream = conn.Stream;
             using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
             check(await reader.ReadLineAsync(timeout.Token) == "POST /api/diagnostics/context HTTP/1.1", "real context endpoint requested");
             var headers = new List<string>();
@@ -158,6 +155,7 @@ internal static class DiagnosticContextChecks
             var body = JsonSerializer.SerializeToUtf8Bytes(reply, CoreJson.Default.ContextReply);
             await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"), timeout.Token);
             await stream.WriteAsync(body, timeout.Token);
+            await stream.FlushAsync(timeout.Token);
         });
         using var api = new DiagnosticContextApi(profile, grant);
         var response = await api.Read(0, timeout.Token);

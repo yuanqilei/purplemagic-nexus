@@ -28,7 +28,7 @@ internal static class DoctorSystemChecks
             var start = new ProcessStartInfo(Path.Combine(powershell, "powershell.exe")) {
                 UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true
             };
-            foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand",
+            foreach (var arg in new[] { "-NoLogo", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand",
                 Convert.ToBase64String(Encoding.Unicode.GetBytes("$ErrorActionPreference='Stop';Get-NetFirewallRule -PolicyStore ActiveStore")) }) start.ArgumentList.Add(arg);
             using (var control = Process.Start(start)!) {
                 try {

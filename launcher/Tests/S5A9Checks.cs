@@ -91,14 +91,13 @@ internal static class S5A9Checks
         var request=new CertificateRequest("CN=localhost",key,HashAlgorithmName.SHA256,RSASignaturePadding.Pkcs1);
         var san=new SubjectAlternativeNameBuilder();san.AddDnsName("localhost");request.CertificateExtensions.Add(san.Build());
         using var ephemeral=request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1),DateTimeOffset.UtcNow.AddHours(1));
-        using var cert=new X509Certificate2(ephemeral.Export(X509ContentType.Pfx));
+        using var server=new LoopbackTlsServer(ephemeral);
+        var certPin=Convert.ToHexString(SHA256.HashData(server.CertificateRawData));
         foreach(var status in new[]{201,409,400,429,302}) {
             using var cancel=new CancellationTokenSource(TimeSpan.FromSeconds(10));
-            using var server=new TcpListener(IPAddress.Loopback,0);server.Start();
-            var url=$"https://localhost:{((IPEndPoint)server.LocalEndpoint).Port}/api/register";
+            var url=$"https://localhost:{server.Port}/api/register";
             var served=Task.Run(async()=>{
-                using var socket=await server.AcceptTcpClientAsync(cancel.Token);using var tls=new SslStream(socket.GetStream());
-                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate=cert },cancel.Token);
+                using var conn=await server.AcceptAsync(cancel.Token);var tls=conn.Stream;
                 using var reader=new StreamReader(tls,Encoding.UTF8,false,1024,true);
                 var first=await reader.ReadLineAsync(cancel.Token);var length=0;string? line;
                 while(!string.IsNullOrEmpty(line=await reader.ReadLineAsync(cancel.Token))) if(line.StartsWith("Content-Length:",StringComparison.OrdinalIgnoreCase)) length=int.Parse(line[15..]);
@@ -108,10 +107,10 @@ internal static class S5A9Checks
                 var valid=first=="POST /api/register HTTP/1.1"&&json.RootElement.GetProperty("account").GetString()=="example_95"&&json.RootElement.GetProperty("password").GetString()=="password";
                 var body=status==201?"{\"ok\":true}":"{\"message\":\"password=private-fixture-value\"}";
                 var response=$"HTTP/1.1 {status} Result\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\nLocation: https://example.invalid/secret\r\n\r\n{body}";
-                await tls.WriteAsync(Encoding.UTF8.GetBytes(response),cancel.Token);return valid;
+                await tls.WriteAsync(Encoding.UTF8.GetBytes(response),cancel.Token);await tls.FlushAsync(cancel.Token);return valid;
             });
             var passed=false;
-            try { await NativeRegistration.Register(profile with { RegistrationUrl=url, RegistrationCertificateSha256=Convert.ToHexString(SHA256.HashData(cert.RawData)) },"Example_95","password");passed=status==201; }
+            try { await NativeRegistration.Register(profile with { RegistrationUrl=url, RegistrationCertificateSha256=certPin },"Example_95","password");passed=status==201; }
             catch(InvalidOperationException e) { passed=status!=201&&!e.Message.Contains("private-fixture-value"); }
             check(await served&&passed,"95 HTTPS registration status and credential-safe response "+status);
         }

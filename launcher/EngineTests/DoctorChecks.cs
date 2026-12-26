@@ -24,10 +24,7 @@ internal static class DoctorChecks
         var storage = new DiagnosticStorage(Path.Combine(temp, "doctor-stress")); storage.Save(job with { Archive = archive });
         var target = Path.Combine(temp, "stress.zip"); storage.Export(sid, target); DiagnosticChecks.VerifyLog(target, check);
         check(DiagnosticChecks.Entry(target, "events.jsonl").Contains("trace_gap"), "eviction emits explicit bounded gap record");
-        var analyzerStart = new ProcessStartInfo("python") { UseShellExecute = false, CreateNoWindow = true,
-            RedirectStandardOutput = true, RedirectStandardError = true,
-            ArgumentList = { Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../scripts/analyze_diagnostics.py")), target } };
-        analyzerStart.Environment["PYTHONIOENCODING"] = "utf-8";
+        var analyzerStart = TestPythonCommand.CreateStartInfo(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "../../../../../scripts/analyze_diagnostics.py")), target);
         using (var analyzer = Process.Start(analyzerStart)!) {
             var output = analyzer.StandardOutput.ReadToEndAsync(); var errors = analyzer.StandardError.ReadToEndAsync();
             await analyzer.WaitForExitAsync(); await output;

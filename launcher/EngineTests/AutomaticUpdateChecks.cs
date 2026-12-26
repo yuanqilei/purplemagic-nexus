@@ -102,10 +102,9 @@ internal static class AutomaticUpdateChecks
         var names = new SubjectAlternativeNameBuilder(); names.AddIpAddress(IPAddress.Loopback);
         certificateRequest.CertificateExtensions.Add(names.Build());
         using var generated = certificateRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
-        using var certificate = new X509Certificate2(generated.Export(X509ContentType.Pfx));
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var endpoint = "https://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
-        var trusted = profile with { ApiUrl = endpoint, CertificateSha256 = Trust.Digest(certificate.RawData), UpdatePublicKey = signing.ExportSubjectPublicKeyInfoPem(), DefaultClientDirectory = "" };
+        using var listener = new LoopbackTlsServer(generated);
+        var endpoint = "https://127.0.0.1:" + listener.Port;
+        var trusted = profile with { ApiUrl = endpoint, CertificateSha256 = Trust.Digest(listener.CertificateRawData), UpdatePublicKey = signing.ExportSubjectPublicKeyInfoPem(), DefaultClientDirectory = "" };
         var release = new BundleRelease("99.0.0", endpoint + "/bundle.zip", 1, new string('d', 64)) { BuildFlavor = LauncherBuild.Flavor };
         var content = new ContentRelease("fixture", "author", "stable", 1, new string('e', 64), endpoint, trusted.CertificateSha256,
             [new("DNF.exe", 10, trusted.ExeSha256, false, "", "", 0), new("Script.pvf", 20, trusted.PvfSha256, false, "", "", 0)]);
@@ -116,15 +115,15 @@ internal static class AutomaticUpdateChecks
         {
             for (var i = 0; i < 2; i++)
             {
-                using var tcp = await listener.AcceptTcpClientAsync(timeout.Token);
-                using var stream = new SslStream(tcp.GetStream());
-                await stream.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, timeout.Token);
+                using var conn = await listener.AcceptAsync(timeout.Token);
+                var stream = conn.Stream;
                 using var reader = new StreamReader(stream, Encoding.ASCII, false, 1024, true);
                 var request = await reader.ReadLineAsync(timeout.Token);
                 if (request != "GET " + LauncherBuild.ChannelPath + "bootstrap.json HTTP/1.1") throw new Exception("unexpected fixture request");
                 while (!string.IsNullOrEmpty(await reader.ReadLineAsync(timeout.Token))) { }
                 await stream.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {signed.Length}\r\nConnection: close\r\n\r\n"), timeout.Token);
                 await stream.WriteAsync(signed, timeout.Token);
+                await stream.FlushAsync(timeout.Token);
             }
         });
         foreach (var directory in new[] { "", Path.Combine(temp, "missing-baseline") })

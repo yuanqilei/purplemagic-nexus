@@ -43,7 +43,7 @@ internal static class DiagnosticWriterChecks
         if(!OperatingSystem.IsWindows())return;
         var client=Path.Combine(temp,"consent-reason-client");Directory.CreateDirectory(client);
         foreach(var file in Directory.GetFiles(AppContext.BaseDirectory))File.Copy(file,Path.Combine(client,Path.GetFileName(file)));
-        var executable=Path.Combine(client,"DNF.exe");File.Copy(Environment.ProcessPath!,executable);
+        var executable=Path.Combine(client,"DNF.exe");File.Copy(TestHostExecutable.Path,executable);
         foreach(var consent in new[]{0,DiagnosticOptions.CurrentConsent}) {
             using var child=Process.Start(new ProcessStartInfo(executable){UseShellExecute=false,RedirectStandardInput=true,RedirectStandardOutput=true,CreateNoWindow=true,ArgumentList={"--diagnostic-process-child"}})!;
             try {

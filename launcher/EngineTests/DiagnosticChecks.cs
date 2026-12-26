@@ -73,16 +73,17 @@ internal static class DiagnosticChecks
     }
     private static async Task Native(string temp, Action<bool, string> check)
     {
-        using var child = Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true, ArgumentList = { "--diagnostic-process-child" } })!;
+        var hostExe = TestHostExecutable.Path;
+        using var child = Process.Start(new ProcessStartInfo(hostExe) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true, ArgumentList = { "--diagnostic-process-child" } })!;
         try {
             _ = await child.StandardOutput.ReadLineAsync();
-            using var read = new ReadOnlyGameProcess(child.Id, Environment.ProcessPath!, child.StartTime.ToUniversalTime().ToFileTimeUtc());
+            using var read = new ReadOnlyGameProcess(child.Id, hostExe, child.StartTime.ToUniversalTime().ToFileTimeUtc());
             read.VerifyImage(); check(read.Version is "pe32" or "pe64" && ReadOnlyGameProcess.Access == 0x1000, "native process identity and static image use limited query rights");
             check(read.Performance()["cpu_total_ms"].Status == "ok", "native limited-query process metrics");
             var performance = read.Performance();
             check(performance["virtual_size_bytes"].Value > 0 && performance["system_commit_limit_bytes"].Value >= performance["system_commit_total_bytes"].Value &&
                 read.StaticImage()["image_pointer_bits"].Value == IntPtr.Size * 8 && read.StaticImage()["large_address_aware"].Value is 0 or 1, "commit, virtual space, architecture and LAA are independently recorded");
-            var rejected = false; try { using var wrong = new ReadOnlyGameProcess(child.Id, Environment.ProcessPath!, 1); } catch (InvalidDataException) { rejected = true; }
+            var rejected = false; try { using var wrong = new ReadOnlyGameProcess(child.Id, hostExe, 1); } catch (InvalidDataException) { rejected = true; }
             check(rejected, "PID creation mismatch rejected");
             rejected = false; try { using var wrong = new ReadOnlyGameProcess(child.Id, Path.Combine(temp, "wrong.exe")); } catch (InvalidDataException) { rejected = true; }
             check(rejected, "EXE path mismatch rejected");
@@ -99,7 +100,7 @@ internal static class DiagnosticChecks
     {
         var client = Path.Combine(temp, "native-game-fixture"); Directory.CreateDirectory(client);
         foreach (var file in Directory.GetFiles(AppContext.BaseDirectory)) File.Copy(file, Path.Combine(client, Path.GetFileName(file)));
-        var executable = Path.Combine(client, "DNF.exe"); File.Copy(Environment.ProcessPath!, executable);
+        var executable = Path.Combine(client, "DNF.exe"); File.Copy(TestHostExecutable.Path, executable);
         Process Start() => Process.Start(new ProcessStartInfo(executable) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardInput = true, ArgumentList = { "--diagnostic-process-child" } })!;
         using var a = Start(); using var b = Start();
         try {

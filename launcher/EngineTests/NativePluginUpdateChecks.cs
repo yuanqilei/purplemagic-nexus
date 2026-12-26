@@ -18,10 +18,9 @@ internal static class NativePluginUpdateChecks
         var names = new SubjectAlternativeNameBuilder(); names.AddIpAddress(IPAddress.Loopback);
         request.CertificateExtensions.Add(names.Build());
         using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddHours(1));
-        using var certificate = new X509Certificate2(generated.Export(X509ContentType.Pfx));
-        using var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
-        var origin = "https://127.0.0.1:" + ((IPEndPoint)listener.LocalEndpoint).Port;
-        var root = new PlayerProfile(origin, Trust.Digest(certificate.RawData), signer.ExportSubjectPublicKeyInfoPem(), "", "192.0.2.1", 7001, new('b', 64), new('c', 64), "")
+        using var listener = new LoopbackTlsServer(generated);
+        var origin = "https://127.0.0.1:" + listener.Port;
+        var root = new PlayerProfile(origin, Trust.Digest(listener.CertificateRawData), signer.ExportSubjectPublicKeyInfoPem(), "", "192.0.2.1", 7001, new('b', 64), new('c', 64), "")
         { MinimumLauncherVersion = "1.0.12" };
         var app = new BundleRelease("1.0.12", origin + "/app.zip", 1234, new('a', 64)) { BuildFlavor = LauncherBuild.Flavor };
         var bridge = new Bootstrap("DNF90-Flutter", 1, 41, root, [], null, app);
@@ -50,9 +49,8 @@ internal static class NativePluginUpdateChecks
         async Task Serve(byte[] body)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
-            using var tcp = await listener.AcceptTcpClientAsync(timeout.Token);
-            using var tls = new SslStream(tcp.GetStream());
-            await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate }, timeout.Token);
+            using var conn = await listener.AcceptAsync(timeout.Token);
+            var tls = conn.Stream;
             using var reader = new StreamReader(tls, Encoding.ASCII, false, 1024, true);
             var first = await reader.ReadLineAsync(timeout.Token);
             var headers = new List<string>(); string? line;
@@ -63,6 +61,7 @@ internal static class NativePluginUpdateChecks
             // The capability is a request hint; an existing server need not echo it.
             await tls.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"), timeout.Token);
             await tls.WriteAsync(body, timeout.Token);
+            await tls.FlushAsync(timeout.Token);
         }
         async Task Fetch(byte[] body, bool rejected)
         {

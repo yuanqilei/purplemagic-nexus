@@ -25,7 +25,7 @@ internal static class DiagnosticsChecks
     public static async Task Run(Action<bool, string> check)
     {
         // 1. Real live Win32 iphlpapi TCP/UDP child process attribution + PID-reuse rejection
-        if (OperatingSystem.IsWindows() && Environment.ProcessPath is { Length: > 0 } selfExe)
+        if (OperatingSystem.IsWindows() && TestHostExecutable.Path is { Length: > 0 } selfExe)
         {
             var psi = new ProcessStartInfo(selfExe)
             {
